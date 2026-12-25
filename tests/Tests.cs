@@ -143,6 +143,12 @@ public static class Tests
         b.Save(Path.Combine(dir, name + ".png"));
         return b;
     }
+    // 針と重なっても判定が変わらないよう、4か所の平均で比べる
+    static float Bright(Bitmap b)
+    {
+        int m = b.Width / 2, d = b.Width / 6;
+        return new[] { new Point(m - d, m - d), new Point(m + d, m - d), new Point(m - d, m + d), new Point(m + d, m + d) }.Average(p => b.GetPixel(p.X, p.Y).GetBrightness());
+    }
     static Form Find<T>() where T : Form { return Application.OpenForms.OfType<T>().FirstOrDefault(); }
 
     static void Gui(string folder)
@@ -237,6 +243,15 @@ public static class Tests
         Is(c.Size - old, 60, "角を引いて大きさを変える");
         Pump(300);
         Is(Config.Load().Size, c.Size, "大きさを保存");
+        Pump(300);
+        Cursor.Position = new Point(5, 5); Pump(300);
+        Rectangle half = new Rectangle(c.X, c.Y, c.Size, c.Size);
+        float before0, after0;
+        using (Bitmap b = Shot("opacity-0", half)) before0 = Bright(b);
+        c.Opacity = 40; g.Apply(); Pump(300);
+        using (Bitmap b = Shot("opacity-60", half)) after0 = Bright(b);
+        Is(after0 < before0 - .05, true, "透明度を上げると背景が透ける");
+        c.Opacity = 100; g.Apply();
         // 画面の下の端でもボタンを押せる
         c.Y = 5000; g.Open(); Pump(300);
         Rectangle work = Screen.PrimaryScreen.WorkingArea;

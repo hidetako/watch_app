@@ -53,7 +53,7 @@ public class SettingsForm : Form
     ListView alarms;
     ListBox feeds;
     TextBox status;
-    TrackBar size;
+    TrackBar size, clear;
     Label sizeText;
     bool filling;
 
@@ -88,6 +88,7 @@ public class SettingsForm : Form
         filling = true;
         if (cfg.Size >= size.Minimum) size.Value = Math.Min(size.Maximum, cfg.Size);
         filling = false;
+        clear.Value = 100 - cfg.Opacity; // 右クリックで変えた値に合わせる
         SizeText();
     }
 
@@ -138,10 +139,11 @@ public class SettingsForm : Form
         size = UI.At(p, new TrackBar { Minimum = Config.MinSize, Maximum = Config.MaxSize, TickFrequency = 90, SmallChange = 10, LargeChange = 50, Value = cfg.Size }, 110, 16, 400, 45);
         sizeText = UI.Label(p, "", 520, 20, 100);
         size.ValueChanged += delegate { if (filling) return; g.Resize2(size.Value); SizeText(); };
-        UI.Label(p, "濃さ", 20, 70, 90);
-        TrackBar o = UI.At(p, new TrackBar { Minimum = 30, Maximum = 100, TickFrequency = 10, Value = cfg.Opacity }, 110, 66, 400, 45);
-        Label ot = UI.Label(p, cfg.Opacity + " %", 520, 70, 100);
-        o.ValueChanged += delegate { cfg.Opacity = o.Value; ot.Text = o.Value + " %"; g.Apply(); };
+        UI.Label(p, "透明度", 20, 70, 90);
+        TrackBar o = UI.At(p, new TrackBar { Minimum = 0, Maximum = 100 - Config.MinOpacity, TickFrequency = 10, Value = 100 - cfg.Opacity }, 110, 66, 400, 45);
+        clear = o;
+        Label ot = UI.Label(p, 100 - cfg.Opacity + " %", 520, 70, 100);
+        o.ValueChanged += delegate { cfg.Opacity = 100 - o.Value; ot.Text = o.Value + " %"; g.Apply(); };
         int y = 124;
         Check(p, "常に手前に表示", 20, y, cfg.TopMost, b => cfg.TopMost = b);
         Check(p, "位置と大きさを固定する", 20, y += 32, cfg.Locked, b => cfg.Locked = b);

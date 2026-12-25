@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("時計ガジェット")]
 [assembly: AssemblyCompany("安藤病院")]
 [assembly: AssemblyCopyright("© 2026 安藤病院")]
-[assembly: AssemblyVersion("1.0.2.0")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
+[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyFileVersion("1.0.3.0")]
 
 public class AlarmItem
 {
@@ -86,7 +86,7 @@ public class Config
     public bool AutoUpdate = true;
     public string TriedVersion = "";
 
-    public const int MinSize = 90, MaxSize = 900;
+    public const int MinSize = 90, MaxSize = 900, MinOpacity = 20;
 
     public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WatchApp");
     static string FileName { get { return Path.Combine(Folder, "config.xml"); } }
@@ -102,7 +102,7 @@ public class Config
                 {
                     Config c = (Config)new XmlSerializer(typeof(Config)).Deserialize(s);
                     c.Size = Math.Max(MinSize, Math.Min(MaxSize, c.Size));
-                    c.Opacity = Math.Max(30, Math.Min(100, c.Opacity));
+                    c.Opacity = Math.Max(MinOpacity, Math.Min(100, c.Opacity));
                     c.TimerSeconds = Math.Max(1, Math.Min(359999, c.TimerSeconds));
                     c.Volume = Math.Max(0, Math.Min(100, c.Volume));
                     c.CalendarLines = Math.Max(0, Math.Min(8, c.CalendarLines));

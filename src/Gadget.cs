@@ -548,6 +548,9 @@ public class Gadget : Form
         ToolStripMenuItem z = Item("大きさ", null);
         foreach (KeyValuePair<string, int> s in new Dictionary<string, int> { { "小", 130 }, { "中", 220 }, { "大", 320 }, { "特大", 480 } }) { int k = (int)(s.Value * Dpi); z.DropDownItems.Add(Item(s.Key, delegate { Resize2(k); KeepOnScreen(); }, Cfg.Size == k)); }
         menu.Items.Add(z);
+        ToolStripMenuItem o = Item("透明度", null);
+        foreach (int m in new[] { 0, 20, 40, 60, 80 }) { int k = 100 - m; o.DropDownItems.Add(Item(m == 0 ? "なし" : m + " %", delegate { Cfg.Opacity = k; }, Cfg.Opacity == k)); }
+        menu.Items.Add(o);
         menu.Items.Add(Item("常に手前に表示", delegate { Cfg.TopMost = !Cfg.TopMost; }, Cfg.TopMost));
         menu.Items.Add(Item("位置と大きさを固定", delegate { Cfg.Locked = !Cfg.Locked; }, Cfg.Locked));
         menu.Items.Add(new ToolStripSeparator());
