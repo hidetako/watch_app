@@ -802,25 +802,48 @@ public static class Faces
             Draw.Box(g, Draw.B(0x161413, 215), new RectangleF(-23, 29, 46, 14), 4);
             Draw.Text(g, v.ShortDate, Draw.F(Draw.Jp, 9), Draw.C(0xfff2cf), 0, 36);
         } },
-        new AnalogFace { Name = "放送スタジオ", Hand = 0xffffff, Accent = 0xffc83d, Ink = 0xdbe7f5, Center = 0x10284a, Kind = Hands.Bar, RingR = 45, ExtraAlways = true, Dial = delegate(Graphics g)
+        new AnalogFace { Name = "昭和テレビ", Hand = 0x12303a, Accent = 0xe2622b, Ink = 0x12303a, Center = 0xe3f2f3, Kind = Hands.Taper, RingR = 50, DateY = 30, Dial = delegate(Graphics g)
         {
-            Draw.Rim(g, 0xd7dee6, 0x4d5a69);
-            Draw.Radial(g, 0x2a5ea3, 0x0b1c36, 91);
-            Draw.Disc(g, Draw.B(0x07142a, 150), 91);
-            Draw.Radial(g, 0x2d66b0, 0x0e2547, 76);
-            Draw.Numbers(g, Draw.F(Draw.Sans, 17, true), Color.White, 62, i => i.ToString());
-        }, Extra = delegate(Graphics g, View v)
-        {
-            // 秒が進むと、外側の60個の灯りが1つずつともる
-            int lit = v.Mode != Mode.Clock ? (int)Math.Round(v.Progress * 60) : v.Seconds ? v.Now.Second : -1;
-            for (int i = 0; i < 60; i++)
+            // 室内アンテナ
+            using (Pen p = new Pen(Draw.C(0xb9bfc4), 2) { StartCap = LineCap.Round, EndCap = LineCap.Round }) { g.DrawLine(p, -4, -76, -42, -97); g.DrawLine(p, 4, -76, 42, -97); }
+            foreach (int x in new[] { -42, 42 }) Draw.Disc(g, Draw.B(0xe6eaed), 2.6, x, -97);
+            Draw.Box(g, Draw.B(0x3a3f44), new RectangleF(-15, -82, 30, 12), 5);
+            // 足と、樹脂の本体
+            foreach (int x in new[] { -66, 54 }) Draw.Box(g, Draw.B(0x3a2a22), new RectangleF(x, 88, 12, 11), 2);
+            RectangleF r = new RectangleF(-97, -76, 194, 170);
+            Draw.Box(g, Draw.Slope(r, 0xf0793d, 0xb8431a, 80), r, 27);
+            Draw.Frame(g, Draw.C(0xffc39b, 170), 1.4f, new RectangleF(-95, -74, 190, 166), 25);
+            Draw.Box(g, Draw.B(0xf7ead2), new RectangleF(-88, -69, 176, 140), 32);
+            // ブラウン管
+            RectangleF w = new RectangleF(-82, -64, 164, 130);
+            Draw.Box(g, Draw.B(0x23292d), new RectangleF(w.X - 2.5f, w.Y - 2.5f, w.Width + 5, w.Height + 5), 33);
+            using (GraphicsPath tube = Draw.Round(w, 31))
             {
-                PointF p = Draw.P(i * 6, 83.5);
-                bool on = i <= lit, h = i % 5 == 0;
-                if (on) Draw.Disc(g, Draw.B(0xffc83d, 70), h ? 5 : 3.8, p.X, p.Y);
-                Draw.Disc(g, on ? Draw.B(0xffd766) : Draw.B(h ? 0xdbe7f5 : 0x47648c), h ? 3.2 : 2.1, p.X, p.Y);
+                using (PathGradientBrush b = new PathGradientBrush(tube) { CenterPoint = new PointF(-8, -10), CenterColor = Draw.C(0xf3fbfb), SurroundColors = new[] { Draw.C(0x86b2ba) } })
+                {
+                    Draw.Box(g, Draw.B(0x86b2ba), w, 31);
+                    g.FillPath(b, tube);
+                }
+                GraphicsState st = g.Save();
+                g.SetClip(tube, CombineMode.Intersect);
+                using (Pen p = new Pen(Draw.C(0x12303a, 20), .7f)) for (float y = w.Y; y < w.Bottom; y += 2.2f) g.DrawLine(p, w.X, y, w.Right, y); // 走査線
+                using (Brush b = Draw.B(0xffffff, 60)) g.FillEllipse(b, -76, -60, 58, 24);
+                g.Restore(st);
             }
-        } },
+            // スピーカーの穴とつまみ
+            using (Pen p = new Pen(Draw.C(0x7d2a0d), 2) { StartCap = LineCap.Round, EndCap = LineCap.Round }) for (int i = 0; i < 11; i++) g.DrawLine(p, -66 + i * 7, 77, -66 + i * 7, 85);
+            foreach (int x in new[] { 38, 60 })
+            {
+                Draw.Disc(g, Draw.B(0x7d2a0d), 7.4, x, 81);
+                Draw.Radial(g, 0xfff6e3, 0xc9b48c, 6.2, x, 81);
+                PointF q = Draw.P(x == 38 ? -40 : 65, 5);
+                using (Pen p = new Pen(Draw.C(0x4a3a24), 1.6f)) g.DrawLine(p, x, 81, x + q.X, 81 + q.Y);
+            }
+            g.TranslateTransform(0, 1);
+            g.ScaleTransform(.76f, .76f);
+            Draw.Ticks(g, Draw.C(0x12303a), 82, 76, 2.4f, 79, .8f);
+            Draw.Numbers(g, Draw.F(Draw.SansBold, 17), Draw.C(0x12303a), 65, i => i.ToString());
+        }, OffsetY = 1, Zoom = .76f },
         new AnalogFace { Name = "スクエア", Hand = 0x2d3436, Accent = 0x00a88f, Ink = 0x4b5457, Center = 0xf4f5f4, Kind = Hands.Bar, Dial = delegate(Graphics g)
         {
             RectangleF r = new RectangleF(-94, -94, 188, 188);
