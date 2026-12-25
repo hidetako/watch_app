@@ -241,7 +241,7 @@ public class Gadget : Form
     {
         const string week = "日月火水木金土";
         char w = week[(int)now.DayOfWeek];
-        View v = new View { Mode = Mode, Now = now, Seconds = Cfg.Seconds, Sign = Cfg.Sign ? "安藤病院" : "", ShortDate = Cfg.Date ? now.Month + "/" + now.Day + " " + w : "" };
+        View v = new View { Mode = Mode, Now = now, Seconds = Cfg.Seconds, ShortDate = Cfg.Date ? now.Month + "/" + now.Day + " " + w : "" };
         if (Mode == Mode.Clock)
         {
             int h = Cfg.Hour24 ? now.Hour : (now.Hour + 11) % 12 + 1;
@@ -346,7 +346,7 @@ public class Gadget : Form
         float w = face.Unit.Width * K, h = face.Unit.Height * K, x = (z.Width - w) / 2, u = U;
         faceArea = new RectangleF(x, 0, w, h);
         // 動かない部分は描いたものを使い回す
-        string key = face.Name + Cfg.Analog + Cfg.Size + Mode + v.Sign + v.Now.Hour;
+        string key = face.Name + Cfg.Analog + Cfg.Size + Mode + v.Now.Hour;
         if (key != backKey)
         {
             if (back != null) back.Dispose();

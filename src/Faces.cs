@@ -13,7 +13,7 @@ public class View
 {
     public Mode Mode;
     public DateTime Now;
-    public string Main = "", Sec = "", Caption = "", ShortDate = "", Sign = "";
+    public string Main = "", Sec = "", Caption = "", ShortDate = "";
     public double Progress = -1;   // 0～1。負なら出さない
     public bool Seconds = true;
     public bool Running;
@@ -78,21 +78,6 @@ public static class Draw
     {
         if (string.IsNullOrEmpty(s)) return;
         using (Brush b = new SolidBrush(c)) g.DrawString(s, f, b, x, y, fmt ?? Center);
-    }
-
-    // 小さくても字がつぶれないように、輪郭から塗る
-    public static void Sign(Graphics g, string s, float size, Color c, float x, float y, StringFormat fmt = null)
-    {
-        if (string.IsNullOrEmpty(s)) return;
-        Font f = F(Jp, size);
-        using (GraphicsPath p = new GraphicsPath { FillMode = FillMode.Winding })
-        using (Brush b = new SolidBrush(c))
-        using (Pen n = new Pen(c, size * .025f))
-        {
-            p.AddString(s, f.FontFamily, (int)f.Style, size, new PointF(x, y), fmt ?? Center);
-            g.DrawPath(n, p);
-            g.FillPath(b, p);
-        }
     }
 
     public static void Disc(Graphics g, Brush b, double r, double x = 0, double y = 0)
@@ -252,7 +237,7 @@ public class AnalogFace : Face
     public Hands Kind;
     public int Hand = 0x202020, Accent = 0xd8312a, Ink = 0x333333, Center = 0xffffff;
     public string[] Font = Draw.Sans;
-    public float SignY = -33, DateY = 34;
+    public float DateY = 34;
     public float RingR = 53;                  // タイマーの環の半径。文字盤の数字に重ならない大きさ
     public bool OwnDate, ExtraAlways;
 
@@ -262,7 +247,6 @@ public class AnalogFace : Face
     {
         g.TranslateTransform(100, 100);
         Dial(g);
-        if (v.Mode == Mode.Clock) Draw.Sign(g, v.Sign, 10, Draw.C(Ink, 235), 0, SignY);
     }
 
     void DrawHand(Graphics g, double deg, float len, float w)
@@ -333,7 +317,8 @@ public class AnalogFace : Face
             g.ScaleTransform(RingR / 54, RingR / 54);
             Draw.Disc(g, Draw.B(Center), 58);
             Draw.Ring(g, Draw.C(Accent, 50), 6, 54);
-            if (k > 0)
+            // 円弧が短すぎると、GDI+ が OutOfMemoryException を出す
+            if (k * 360 >= 1)
                 using (Pen p = new Pen(Draw.C(Accent), 6) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                     g.DrawArc(p, -54, -54, 108, 108, -90, (float)(360 * k));
             Color ink = Draw.C(Readable(Ink, Center));
@@ -521,7 +506,6 @@ public class DigitalFace : Face
     public override void Back(Graphics g, View v)
     {
         Panel(g, v);
-        Draw.Sign(g, v.Sign, 12, Draw.C(Ink, 230), 298, 121, Draw.Far);
     }
 
     public override void Front(Graphics g, View v)
@@ -618,7 +602,7 @@ public static class Faces
             Draw.Ticks(g, Draw.C(0x111111), 87, 78, 4.6f, 83, 1.5f);
             Draw.Numbers(g, Draw.F(Draw.Sans, 21, true), Draw.C(0x111111), 65, i => i.ToString());
         } },
-        new AnalogFace { Name = "パイロット", Hand = 0xf5f5ee, Accent = 0xffb000, Ink = 0xe9ecdf, Center = 0x15171a, Kind = Hands.Lume, SignY = -28, DateY = 30, Dial = delegate(Graphics g)
+        new AnalogFace { Name = "パイロット", Hand = 0xf5f5ee, Accent = 0xffb000, Ink = 0xe9ecdf, Center = 0x15171a, Kind = Hands.Lume, DateY = 30, Dial = delegate(Graphics g)
         {
             Draw.Rim(g, 0x8a8f94, 0x2c3035);
             Draw.Disc(g, Draw.B(0x15171a), 91);
@@ -627,7 +611,7 @@ public static class Faces
             using (Brush b = Draw.B(0xe9f2dc)) g.FillPolygon(b, new[] { new PointF(-8, -78), new PointF(8, -78), new PointF(0, -63) });
             Draw.Numbers(g, Draw.F(Draw.Condensed, 8.5f), Draw.C(0xa9b09d), 50, i => i.ToString());
         } },
-        new AnalogFace { Name = "ダイバー", RingR = 50, Hand = 0xf2f6fa, Accent = 0xff8a2a, Ink = 0xe6f0fa, Center = 0x0d2f57, Kind = Hands.Lume, SignY = -30, DateY = 32, Dial = delegate(Graphics g)
+        new AnalogFace { Name = "ダイバー", RingR = 50, Hand = 0xf2f6fa, Accent = 0xff8a2a, Ink = 0xe6f0fa, Center = 0x0d2f57, Kind = Hands.Lume, DateY = 32, Dial = delegate(Graphics g)
         {
             Draw.Rim(g, 0xe2e7ec, 0x6d757e, 98, 4);
             Draw.Disc(g, Draw.B(0x0a1a33), 94);
@@ -648,7 +632,7 @@ public static class Faces
             }
             using (Brush b = Draw.B(0xdff5d0)) g.FillPolygon(b, new[] { new PointF(-9, -71), new PointF(9, -71), new PointF(0, -54) });
         } },
-        new AnalogFace { Name = "クロノグラフ", Hand = 0x23282e, Accent = 0xc8102e, Ink = 0x2a2f35, Center = 0xf1f3f5, Kind = Hands.Outline, SignY = -40, OwnDate = true, Dial = delegate(Graphics g)
+        new AnalogFace { Name = "クロノグラフ", Hand = 0x23282e, Accent = 0xc8102e, Ink = 0x2a2f35, Center = 0xf1f3f5, Kind = Hands.Outline, OwnDate = true, Dial = delegate(Graphics g)
         {
             Draw.Rim(g, 0xf2f4f6, 0x707880);
             Draw.Radial(g, 0xf6f7f9, 0xc3c9d0, 91);
@@ -745,13 +729,9 @@ public static class Faces
             Draw.Ring(g, Draw.C(0xe9c46a), .8f, 63);
             Draw.Ticks(g, Draw.C(0xe9c46a), 88, 84, 1.8f, 86, .6f);
             Draw.Numbers(g, Draw.F(Draw.Serif, 14), Draw.C(0xf3dfae), 73.5, Draw.Roman, true);
-            if (v.Mode != Mode.Clock) return;
-            foreach (KeyValuePair<string, float> t2 in new[] { new KeyValuePair<string, float>(v.Sign, -36), new KeyValuePair<string, float>(v.ShortDate, 36) })
-            {
-                if (t2.Key.Length == 0) continue;
-                Draw.Box(g, Draw.B(0x161413, 215), new RectangleF(-23, t2.Value - 7, 46, 14), 4);
-                Draw.Sign(g, t2.Key, 9.5f, Draw.C(0xfff2cf), 0, t2.Value);
-            }
+            if (v.Mode != Mode.Clock || v.ShortDate.Length == 0) return;
+            Draw.Box(g, Draw.B(0x161413, 215), new RectangleF(-23, 29, 46, 14), 4);
+            Draw.Text(g, v.ShortDate, Draw.F(Draw.Jp, 9), Draw.C(0xfff2cf), 0, 36);
         } },
         new AnalogFace { Name = "パステル", RingR = 48, Hand = 0x7a5c86, Accent = 0xff7f9f, Ink = 0x8b6a97, Center = 0xffffff, Kind = Hands.Thin, Dial = delegate(Graphics g)
         {
@@ -791,7 +771,7 @@ public static class Faces
             Draw.Ticks(g, Draw.C(0x1c120a), 78, 68, 2, 73, .8f);
             using (Pen p = new Pen(Draw.C(0xb3170d), 4)) g.DrawArc(p, -80.5f, -80.5f, 161, 161, -120, 30);
             Draw.Numbers(g, Draw.F(Draw.Condensed, 13), Draw.C(0x1c120a), 58, i => i.ToString());
-        }, SignY = -26, DateY = 28 }
+        }, DateY = 28 }
     };
 
     public static readonly DigitalFace[] Digital =

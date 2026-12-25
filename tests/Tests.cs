@@ -105,6 +105,12 @@ public static class Tests
         File.WriteAllText(xml, "broken");
         Is(Config.Load().Alarms.Count, 1, "壊れたら控えから戻す");
         for (int i = 0; i < 4; i++) Is(Sound.Wave(i, 70).Length, 44 + 22050 * 4, "音 " + Sound.Names[i]);
+        int drawn = 0;
+        foreach (AnalogFace f in Faces.Analog)
+            foreach (double k in new[] { 0, 1e-9, 1e-6, 1e-4, .001, .01, .5, .9999, 1 })
+                foreach (Mode m in new[] { Mode.Timer, Mode.Stopwatch })
+                    using (f.Render(new View { Mode = m, Main = "00:00", Sec = "00", Progress = k, Now = DateTime.Now }, 1.1f)) drawn++;
+        Is(drawn, 270, "進み具合がどの値でも描ける");
         Is(Faces.Analog.Length + "/" + Faces.Digital.Length, "15/15", "デザインの数");
         Is(Faces.Analog.Select(f => f.Name).Concat(Faces.Digital.Select(f => f.Name)).Distinct().Count(), 30, "デザイン名の重複なし");
     }
@@ -170,7 +176,7 @@ public static class Tests
                     q.Clear(Color.FromArgb(110, 140, 150));
                     for (int i = 0; i < 15; i++)
                     {
-                        View v = new View { Mode = (Mode)mode, Now = D("2026-12-25 14:08").AddSeconds(36), Sign = "安藤病院", ShortDate = "12/25 金", Main = mode == 1 ? "1:04:32" : "14:08", Sec = mode == 1 ? "" : "36", Caption = mode == 0 ? "2026年12月25日(金)" : mode == 1 ? "タイマー" : "ストップウォッチ", Progress = .7 };
+                        View v = new View { Mode = (Mode)mode, Now = D("2026-12-25 14:08").AddSeconds(36), ShortDate = "12/25 金", Main = mode == 1 ? "1:04:32" : "14:08", Sec = mode == 1 ? "" : "36", Caption = mode == 0 ? "2026年12月25日(金)" : mode == 1 ? "タイマー" : "ストップウォッチ", Progress = .7 };
                         using (Bitmap f = Faces.Get(an, i).Render(v, 1)) q.DrawImageUnscaled(f, i % 5 * w + 5, i / 5 * h + 5);
                     }
                     b.Save(Path.Combine(dir, "faces-" + (an ? "analog-" : "digital-") + mode + ".png"));

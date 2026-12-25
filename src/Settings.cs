@@ -148,7 +148,6 @@ public class SettingsForm : Form
         Check(p, "秒を表示", 20, y += 32, cfg.Seconds, b => cfg.Seconds = b);
         Check(p, "24時間表示(デジタル)", 20, y += 32, cfg.Hour24, b => cfg.Hour24 = b);
         Check(p, "日付を表示", 20, y += 32, cfg.Date, b => cfg.Date = b);
-        Check(p, "盤面に「安藤病院」の署名を表示", 20, y += 32, cfg.Sign, b => cfg.Sign = b);
         Check(p, "Windowsの起動時に自動で開く", 20, y += 32, Startup.On, b => Startup.On = b);
         UI.Label(p, "時計の右下の角を引く、または Ctrl キーを押しながらマウスのホイールを回しても、大きさを変えられます。\r\n時計をダブルクリックすると、アナログとデジタルが入れ替わります。", 20, y + 44, 610, 70);
     }
@@ -267,7 +266,7 @@ public class SettingsForm : Form
 
     void About(TabPage p)
     {
-        UI.At(p, new PictureBox { Image = Faces.Analog[0].Render(new View { Now = DateTime.Today.AddHours(10).AddMinutes(8).AddSeconds(36), Sign = "安藤病院" }, UI.S(130) / 200f), SizeMode = PictureBoxSizeMode.CenterImage }, 20, 20, 140, 140);
+        UI.At(p, new PictureBox { Image = Faces.Analog[0].Render(new View { Now = DateTime.Today.AddHours(10).AddMinutes(8).AddSeconds(36) }, UI.S(130) / 200f), SizeMode = PictureBoxSizeMode.CenterImage }, 20, 20, 140, 140);
         Label t = UI.Label(p, "時計ガジェット", 180, 28, 400, 34);
         t.Font = new Font(Font.FontFamily, 16);
         UI.Label(p, "バージョン " + Updater.Current, 180, 70, 400);

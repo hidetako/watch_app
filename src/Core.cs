@@ -78,7 +78,7 @@ public class Config
     public int Size = 220;          // アナログの直径(画面の点の数)。デジタルは同じ倍率
     public int Opacity = 100;
     public int X = int.MinValue, Y;
-    public bool TopMost = true, Locked, Seconds = true, Hour24 = true, Date = true, Sign = true;
+    public bool TopMost = true, Locked, Seconds = true, Hour24 = true, Date = true;
     public int TimerSeconds = 300, TimerSound, Volume = 70;
     public List<AlarmItem> Alarms = new List<AlarmItem>();
     public List<Feed> Feeds = new List<Feed>();
