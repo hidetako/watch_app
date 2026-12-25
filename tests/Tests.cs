@@ -105,6 +105,7 @@ public static class Tests
         File.WriteAllText(xml, "broken");
         Is(Config.Load().Alarms.Count, 1, "壊れたら控えから戻す");
         for (int i = 0; i < 4; i++) Is(Sound.Wave(i, 70).Length, 44 + 22050 * 4, "音 " + Sound.Names[i]);
+        Is(Draw.KanjiText("2026年12月25日 10月20日 1月9日"), "二〇二六年十二月二十五日 十月二十日 一月九日", "漢数字の日付");
         int drawn = 0;
         foreach (AnalogFace f in Faces.Analog)
             foreach (double k in new[] { 0, 1e-9, 1e-6, 1e-4, .001, .01, .5, .9999, 1 })

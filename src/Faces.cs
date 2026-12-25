@@ -170,6 +170,29 @@ public static class Draw
     public static string Roman(int i) { return new[] { "", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII" }[i]; }
     public static string Kanji(int i) { return new[] { "", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二" }[i]; }
 
+    // 文中の数字を漢数字にする(西暦は「二〇二六」、ほかは「二十五」)
+    public static string KanjiText(string s)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(s, "[0-9]+", delegate(System.Text.RegularExpressions.Match m)
+        {
+            int n = int.Parse(m.Value);
+            if (m.Length > 2 || n == 0) return string.Concat(m.Value.Select(c => KanjiDigits[c - '0'].ToString()));
+            return (n >= 20 ? KanjiDigits[n / 10].ToString() : "") + (n >= 10 ? "十" : "") + (n % 10 > 0 ? KanjiDigits[n % 10].ToString() : "");
+        });
+    }
+    public const string KanjiDigits = "〇一二三四五六七八九";
+
+    // 時刻の1文字を漢数字で描く。コロンは朱色の点
+    public static void KanjiGlyph(Graphics g, char c, RectangleF r)
+    {
+        if (c == ':') { foreach (float y in new[] { .32f, .68f }) Disc(g, B(0xb03a2e), r.Height * .055, r.X + r.Width / 2, r.Y + r.Height * y); return; }
+        GraphicsState st = g.Save();
+        g.TranslateTransform(r.X + r.Width / 2, r.Y + r.Height / 2);
+        g.ScaleTransform(r.Height / 50, r.Height / 50);
+        Text(g, c >= '0' && c <= '9' ? KanjiDigits[c - '0'].ToString() : c.ToString(), F(Mincho, 48, true), C(0x2b211a), 0, 1);
+        g.Restore(st);
+    }
+
     public static void Gear(Graphics g, double x, double y, double r, int teeth, double angle, Color c, Color hole)
     {
         List<PointF> pts = new List<PointF>();
@@ -200,6 +223,7 @@ public static class Draw
 public abstract class Face
 {
     public string Name;
+    public bool Kanji;      // 数字をすべて漢数字で出す
     public abstract SizeF Unit { get; }
     public abstract void Back(Graphics g, View v);
     public abstract void Front(Graphics g, View v);
@@ -300,7 +324,12 @@ public class AnalogFace : Face
         if (v.Mode == Mode.Clock)
         {
             if (Extra != null) Extra(g, v);
-            if (!OwnDate) Draw.Text(g, v.ShortDate, Draw.F(Draw.Jp, 9), Draw.C(Ink, 220), 0, DateY);
+            if (Kanji && v.ShortDate.Length > 0)
+            {
+                Draw.Text(g, Draw.KanjiText(v.Now.Month + "月" + v.Now.Day + "日"), Draw.F(Font, 9.5f, true), Draw.C(Ink), 0, DateY - 4);
+                Draw.Text(g, "日月火水木金土"[(int)v.Now.DayOfWeek] + "曜日", Draw.F(Font, 9.5f, true), Draw.C(Ink), 0, DateY + 9);
+            }
+            else if (!OwnDate) Draw.Text(g, v.ShortDate, Draw.F(Draw.Jp, 9), Draw.C(Ink, 220), 0, DateY);
             double s = v.Now.Second, m = v.Now.Minute + (v.Seconds ? s / 60 : 0), h = v.Now.Hour % 12 + m / 60;
             DrawHand(g, h * 30, 48, 8.5f);
             DrawHand(g, m * 6, 73, 6.5f);
@@ -322,6 +351,14 @@ public class AnalogFace : Face
                 using (Pen p = new Pen(Draw.C(Accent), 6) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                     g.DrawArc(p, -54, -54, 108, 108, -90, (float)(360 * k));
             Color ink = Draw.C(Readable(Ink, Center));
+            if (Kanji)
+            {
+                foreach (KeyValuePair<char, RectangleF> c in Digits.Cells(v.Main, new RectangleF(-45, -15, 90, 30), 1, 0)) Draw.KanjiGlyph(g, c.Key, c.Value);
+                foreach (KeyValuePair<char, RectangleF> c in Digits.Cells(v.Sec, new RectangleF(-20, 17, 40, 14), 1, 0)) Draw.KanjiGlyph(g, c.Key, c.Value);
+                Draw.Text(g, v.Caption, Draw.F(Font, 9, true), ink, 0, -28);
+                g.Restore(st);
+                return;
+            }
             Digits.Text(g, v.Main, new RectangleF(-42, -16, 84, 30), Draw.SansBold, ink, 0);
             Draw.Text(g, v.Sec.Length > 0 ? "." + v.Sec : "", Draw.F(Draw.Sans, 12), ink, 0, 24);
             Draw.Text(g, v.Caption, Draw.F(Draw.Jp, 8.5f), Color.FromArgb(200, ink), 0, -28);
@@ -509,7 +546,7 @@ public class DigitalFace : Face
 
     public override void Front(Graphics g, View v)
     {
-        Draw.Text(g, v.Caption, Draw.F(Font, 13), Draw.C(Ink, 225), 22, 22, Draw.Near);
+        Draw.Text(g, Kanji ? Draw.KanjiText(v.Caption) : v.Caption, Draw.F(Font, 13), Draw.C(Ink, 225), 22, 22, Draw.Near);
         RectangleF a = Area;
         bool sec = v.Sec.Length > 0;
         float k = .46f, room = sec ? 2 * k * a.Height * Aspect + 8 : 0;
@@ -658,7 +695,7 @@ public static class Faces
             Draw.Disc(g, Draw.B(0xff5a4f), 2, 42, 0);
             Draw.Disc(g, Draw.B(0xff5a4f), 2, 0, 42);
         } },
-        new AnalogFace { Name = "和時計", Hand = 0x2b2320, Accent = 0xc0392b, Ink = 0x4a3a2c, Center = 0xf6eedb, Dial = delegate(Graphics g)
+        new AnalogFace { Name = "和時計", Kanji = true, Font = Draw.Mincho, RingR = 52, Hand = 0x2b2320, Accent = 0xc0392b, Ink = 0x4a3a2c, Center = 0xf6eedb, Dial = delegate(Graphics g)
         {
             Draw.Disc(g, Draw.B(0x3b2a20), 97);
             Draw.Disc(g, Draw.B(0xb03a2e), 92.5);
@@ -861,16 +898,7 @@ public static class Faces
                 using (Pen n = new Pen(Draw.C(0xc9fdff), 1.5f)) g.DrawPath(n, p);
             }
         } },
-        new DigitalFace { Name = "和紙", Ink = 0x5a4632, Accent = 0xb03a2e, Font = Draw.Mincho, Aspect = 1.02f, Glyph = delegate(Graphics g, char c, RectangleF r)
-        {
-            if (c == ':') { foreach (float y in new[] { .32f, .68f }) Draw.Disc(g, Draw.B(0xb03a2e), r.Height * .055, r.X + r.Width / 2, r.Y + r.Height * y); return; }
-            string s = c >= '0' && c <= '9' ? "〇一二三四五六七八九"[c - '0'].ToString() : c.ToString();
-            GraphicsState st = g.Save();
-            g.TranslateTransform(r.X + r.Width / 2, r.Y + r.Height / 2);
-            g.ScaleTransform(r.Height / 50, r.Height / 50);
-            Draw.Text(g, s, Draw.F(Draw.Mincho, 48, true), Draw.C(0x2b211a), 0, 1);
-            g.Restore(st);
-        }, Panel = delegate(Graphics g, View v)
+        new DigitalFace { Name = "和紙", Ink = 0x5a4632, Accent = 0xb03a2e, Font = Draw.Mincho, Aspect = 1.02f, Kanji = true, Glyph = Draw.KanjiGlyph, Panel = delegate(Graphics g, View v)
         {
             Panel(g, 0xfaf4e4, 0xeee2c6, 0xb79c6c, 6);
             Random r = new Random(5);
