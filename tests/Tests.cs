@@ -195,7 +195,8 @@ public static class Tests
         using (Bitmap b = Shot("gadget", new Rectangle(c.X - 20, c.Y - 10, 320, 330)))
         {
             Is(b.GetPixel(22, 12).ToArgb(), backdrop.BackColor.ToArgb(), "盤面の外は透明");
-            Is(b.GetPixel(20 + 118 + 40, 10 + 110 + 20).GetBrightness() > .85, true, "盤面が見える");
+            // 時刻によっては針が重なるので、離れた4か所のうち2か所以上で確かめる
+            Is(new[] { new Point(40, 20), new Point(-40, 20), new Point(40, -20), new Point(-40, -20) }.Count(o => b.GetPixel(20 + 118 + o.X, 10 + 110 + o.Y).GetBrightness() > .85) >= 2, true, "盤面が見える");
         }
         Cursor.Position = center; Pump(400);
         Shot("gadget-hover", new Rectangle(c.X - 20, c.Y - 10, 320, 330)).Dispose();
