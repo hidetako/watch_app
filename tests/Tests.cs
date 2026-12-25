@@ -226,7 +226,7 @@ public static class Tests
         DateTime now = DateTime.Now;
         g.CheckAlarms(now);
         c.Alarms.Add(new AlarmItem { Hour = 7, Minute = 0, Days = 62, Label = "起床" });
-        c.Alarms.Add(new AlarmItem { Label = "薬の確認", At = now.AddMinutes(1), Hour = now.AddMinutes(1).Hour, Minute = now.AddMinutes(1).Minute, Sound = 1 });
+        c.Alarms.Add(new AlarmItem { Label = "会議の準備", At = now.AddMinutes(1), Hour = now.AddMinutes(1).Hour, Minute = now.AddMinutes(1).Minute, Sound = 1 });
         c.Alarms.RemoveAll(x => x.Days != 0 && x.Next(now) < now.AddHours(1));
         g.CheckAlarms(now.AddSeconds(59)); Is(Find<AlertForm>() == null, true, "時刻の前は鳴らない");
         g.CheckAlarms(now.AddSeconds(61)); Is(Find<AlertForm>() != null, true, "時刻に鳴る");
