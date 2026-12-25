@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("時計ガジェット")]
 [assembly: AssemblyCompany("安藤病院")]
 [assembly: AssemblyCopyright("© 2026 安藤病院")]
-[assembly: AssemblyVersion("1.0.3.0")]
-[assembly: AssemblyFileVersion("1.0.3.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 public class AlarmItem
 {
@@ -68,7 +68,8 @@ public class Feed
 
     // 非公開URLを知っていれば誰でも予定を読めるため、このPCの同じ利用者にしか戻せない形で保存する
     public static string Lock(string url) { return Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(url), null, DataProtectionScope.CurrentUser)); }
-    public string Url() { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(Secret), null, DataProtectionScope.CurrentUser)); }
+    public static string Open(string secret) { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(secret), null, DataProtectionScope.CurrentUser)); }
+    public string Url() { return Open(Secret); }
 }
 
 public class Config
@@ -82,6 +83,8 @@ public class Config
     public int TimerSeconds = 300, TimerSound, Volume = 70;
     public List<AlarmItem> Alarms = new List<AlarmItem>();
     public List<Feed> Feeds = new List<Feed>();
+    public GoogleAccount Google;    // ログインしていなければ null
+    public bool HasCalendar { get { return Feeds.Count > 0 || Google != null && Google.Calendars.Count > 0; } }
     public int CalendarLines = 3, CalendarNotify = 10;  // CalendarNotify: 何分前に知らせるか。負なら知らせない
     public bool AutoUpdate = true;
     public string TriedVersion = "";

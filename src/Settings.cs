@@ -212,18 +212,18 @@ public class SettingsForm : Form
     {
         UI.Label(p, "取り込むカレンダー", 16, 10, 300);
         feeds = UI.At(p, new ListBox { IntegralHeight = false }, 16, 36, 470, 92);
-        UI.Button(p, "追加...", 496, 36, 134, delegate
+        if (Google.Available) google = UI.Button(p, "", 496, 30, 134, GoogleButton);
+        UI.Button(p, "URLで追加...", 496, Google.Available ? 65 : 36, 134, delegate
         {
             using (FeedForm f = new FeedForm())
-                if (f.ShowDialog(this) == DialogResult.OK) { cfg.Feeds.Add(f.Result); FillFeeds(); g.FeedsChanged(); ShowCalendarStatus(); }
+                if (f.ShowDialog(this) == DialogResult.OK) { cfg.Feeds.Add(f.Result); CalendarsChanged(); }
         });
-        UI.Button(p, "削除", 496, 76, 134, delegate
+        UI.Button(p, "削除", 496, Google.Available ? 100 : 76, 134, delegate
         {
-            if (feeds.SelectedIndex < 0) return;
-            cfg.Feeds.RemoveAt(feeds.SelectedIndex);
-            FillFeeds();
-            g.FeedsChanged();
-            ShowCalendarStatus();
+            int i = feeds.SelectedIndex, n0 = cfg.Google == null ? 0 : cfg.Google.Calendars.Count;
+            if (i < 0) return;
+            if (i < n0) cfg.Google.Calendars.RemoveAt(i); else cfg.Feeds.RemoveAt(i - n0);
+            CalendarsChanged();
         });
         UI.Label(p, "時計の下に出す予定の数", 16, 142, 180);
         NumericUpDown n = UI.At(p, new NumericUpDown { Minimum = 0, Maximum = 8, Value = cfg.CalendarLines }, 200, 142, 60, 28);
@@ -235,17 +235,66 @@ public class SettingsForm : Form
         c.SelectedIndex = Math.Max(0, Array.IndexOf(min, cfg.CalendarNotify));
         c.SelectedIndexChanged += delegate { cfg.CalendarNotify = min[c.SelectedIndex]; g.Apply(); };
         UI.Label(p, "これからの予定(10分ごとに読み直します)", 16, 182, 330);
-        UI.Button(p, "今すぐ読み直す", 496, 178, 134, delegate { if (cfg.Feeds.Count > 0) { status.Text = "読み込み中..."; g.ReadCalendar(); } });
+        UI.Button(p, "今すぐ読み直す", 496, 178, 134, delegate { if (cfg.HasCalendar) { status.Text = "読み込み中..."; g.ReadCalendar(); } });
         status = UI.At(p, new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = SystemColors.Window }, 16, 214, 614, 134);
-        UI.Label(p, "追加のしかた\r\n1. 下のボタンでGoogleカレンダーの設定を開き、左の一覧から取り込むカレンダーを選びます。\r\n2. 「カレンダーの統合」にある「iCal形式の非公開URL」をコピーします。\r\n3. 上の「追加...」を押して貼り付けます。\r\nこのURLを知っている人は誰でも予定を読めます。他の人に教えないでください。", 16, 358, 614, 116);
-        UI.Button(p, "Googleカレンダーの設定を開く", 16, 478, 250, delegate { Gadget.Browse("https://calendar.google.com/calendar/r/settings"); });
+        if (Google.Available)
+        {
+            UI.Label(p, "Googleカレンダーの追加のしかた\r\n1. 「Googleでログイン」を押すと、ブラウザーが開きます。アカウントを選び、カレンダーを見る許可をします。\r\n2. 時計に戻り、出したいカレンダーにチェックを入れます。他の人から共有されたものも選べます。\r\nアプリは予定を読むだけで、変更はしません。ログインの情報は暗号化してこのPCだけに保存します。", 16, 358, 614, 116);
+            logout = UI.Button(p, "Googleからログアウト", 16, 478, 200, GoogleLogout);
+        }
         FillFeeds();
         ShowCalendarStatus();
+    }
+
+    Button google, logout;
+
+    void CalendarsChanged() { FillFeeds(); g.FeedsChanged(); ShowCalendarStatus(); }
+
+    void GoogleButton()
+    {
+        GoogleAccount a = cfg.Google;
+        string token;
+        if (a == null)
+        {
+            Google.Login login = new Google.Login();
+            token = null;
+            if (!WaitForm.Run(this, "ブラウザーでGoogleにログインしてください。\r\n終わると、この画面は自動で閉じます。", delegate { token = login.Run(); }, login.Cancel) || token == null) return;
+            a = new GoogleAccount { Secret = Feed.Lock(token) };
+        }
+        else token = Feed.Open(a.Secret);
+        List<GoogleCalendar> all = null;
+        string name = "";
+        if (!WaitForm.Run(this, "カレンダーの一覧を読み込んでいます...", delegate { all = Google.Calendars(token, out name); }, null))
+        {
+            // 鍵が無効になっていたら、次に押したときにログインからやり直せるようにする
+            if (cfg.Google != null && MessageBox.Show(this, "もう一度ログインしますか。", Text, MessageBoxButtons.YesNo) == DialogResult.Yes) { cfg.Google = null; CalendarsChanged(); GoogleButton(); }
+            return;
+        }
+        a.Name = name;
+        using (PickForm f = new PickForm(all, a))
+        {
+            if (f.ShowDialog(this) == DialogResult.OK) a.Calendars = f.Result;
+            else if (cfg.Google != null) return;
+        }
+        cfg.Google = a;
+        CalendarsChanged();
+    }
+
+    void GoogleLogout()
+    {
+        if (cfg.Google == null || MessageBox.Show(this, "Googleからログアウトし、取り込んだカレンダーを外しますか。", Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        string token = Feed.Open(cfg.Google.Secret);
+        cfg.Google = null;
+        CalendarsChanged();
+        // Google側の許可も取り消す。失敗しても、このPCからは消えている
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { Google.Logout(token); } catch (Exception) { } });
     }
 
     void FillFeeds()
     {
         feeds.Items.Clear();
+        if (cfg.Google != null) foreach (GoogleCalendar c in cfg.Google.Calendars) feeds.Items.Add("Google: " + c.Name);
+        if (google != null) { google.Text = cfg.Google == null ? "Googleでログイン" : "カレンダーを選ぶ"; logout.Enabled = cfg.Google != null; }
         foreach (Feed f in cfg.Feeds) feeds.Items.Add(f.Name);
     }
 
@@ -254,7 +303,7 @@ public class SettingsForm : Form
         DateTime now = DateTime.Now, read = g.CalendarRead;
         List<string> l = new List<string>();
         if (g.CalendarStatus.Length > 0) l.Add(g.CalendarStatus);
-        if (cfg.Feeds.Count == 0) l.Add("まだカレンダーを追加していません。");
+        if (!cfg.HasCalendar) l.Add("まだカレンダーを追加していません。");
         else if (read == DateTime.MinValue && g.CalendarStatus.Length == 0) l.Add("読み込み中...");
         else if (read != DateTime.MinValue)
         {
@@ -362,21 +411,75 @@ public class AlarmForm : Form
     }
 }
 
+// 時間のかかる処理が終わるまで待つ画面
+public class WaitForm : Form
+{
+    public static bool Run(Form owner, string text, Action work, Action cancel)
+    {
+        Exception error = null;
+        bool done = false;
+        using (WaitForm f = new WaitForm())
+        {
+            UI.Setup(f, "Googleカレンダー", 400, cancel == null ? 90 : 140);
+            f.StartPosition = FormStartPosition.CenterParent;
+            f.ControlBox = false;
+            UI.Label(f, text, 20, 20, 360, 56);
+            if (cancel != null) UI.Button(f, "キャンセル", 286, 94, 94, delegate { cancel(); f.Close(); });
+            f.Shown += delegate
+            {
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try { work(); } catch (Exception e) { error = e; }
+                    try { f.BeginInvoke((Action)delegate { done = true; f.Close(); }); }
+                    catch (InvalidOperationException) { } // 取り消して閉じたあと
+                });
+            };
+            f.ShowDialog(owner);
+        }
+        if (!done) return false;
+        if (error != null) MessageBox.Show(owner, error.Message, "Googleカレンダー");
+        else owner.Activate();
+        return error == null;
+    }
+}
+
+// 取り込むカレンダーを選ぶ
+public class PickForm : Form
+{
+    public List<GoogleCalendar> Result;
+
+    public PickForm(List<GoogleCalendar> all, GoogleAccount a)
+    {
+        UI.Setup(this, "カレンダーを選ぶ", 420, 380);
+        StartPosition = FormStartPosition.CenterParent;
+        UI.Label(this, a.Name, 20, 12, 380);
+        UI.Label(this, "時計に出すカレンダーにチェックを入れてください。", 20, 36, 380);
+        CheckedListBox l = UI.At(this, new CheckedListBox { CheckOnClick = true, IntegralHeight = false }, 20, 66, 380, 252);
+        bool first = a.Calendars.Count == 0;
+        for (int i = 0; i < all.Count; i++) l.Items.Add(all[i].Name, first ? all[i].Id == a.Name : a.Calendars.Any(c => c.Id == all[i].Id));
+        AcceptButton = UI.Button(this, "決定", 204, 332, 94, delegate { Result = l.CheckedIndices.Cast<int>().Select(i => all[i]).ToList(); DialogResult = DialogResult.OK; });
+        Button x = UI.Button(this, "キャンセル", 306, 332, 94, delegate { });
+        x.DialogResult = DialogResult.Cancel;
+        CancelButton = x;
+    }
+}
+
 public class FeedForm : Form
 {
     public Feed Result;
 
     public FeedForm()
     {
-        UI.Setup(this, "カレンダーの追加", 520, 200);
+        UI.Setup(this, "URLでカレンダーを追加", 520, 300);
         StartPosition = FormStartPosition.CenterParent;
         UI.Label(this, "名前", 20, 20, 90);
         TextBox name = UI.At(this, new TextBox { Text = "Googleカレンダー", MaxLength = 40 }, 116, 20, 380, 30);
         UI.Label(this, "非公開URL", 20, 62, 90);
         TextBox url = UI.At(this, new TextBox(), 116, 62, 380, 30);
-        UI.Label(this, "「iCal形式の非公開URL」(末尾が .ics)を貼り付けてください。暗号化してこのPCだけに保存します。", 20, 98, 480, 44);
+        UI.Label(this, "「iCal形式の非公開URL」(末尾が .ics)を貼り付けてください。暗号化してこのPCだけに保存します。\r\n場所: Googleカレンダーの設定で左の一覧からカレンダーを選び、「カレンダーの統合」の中にあります。\r\nこのURLを知っている人は誰でも予定を読めます。他の人に教えないでください。", 20, 98, 480, 134);
         Button ok = null;
-        ok = UI.Button(this, "追加", 300, 150, 94, delegate
+        UI.Button(this, "Googleカレンダーの設定を開く", 20, 250, 230, delegate { Gadget.Browse("https://calendar.google.com/calendar/r/settings"); });
+        ok = UI.Button(this, "追加", 300, 250, 94, delegate
         {
             string u;
             try { u = ICal.CheckUrl(url.Text); }
@@ -385,7 +488,7 @@ public class FeedForm : Form
             DialogResult = DialogResult.OK;
         });
         AcceptButton = ok;
-        Button x = UI.Button(this, "キャンセル", 402, 150, 94, delegate { });
+        Button x = UI.Button(this, "キャンセル", 402, 250, 94, delegate { });
         x.DialogResult = DialogResult.Cancel;
         CancelButton = x;
     }

@@ -215,7 +215,7 @@ public class Gadget : Form
             Timer.Reset();
             Alert("タイマー", "時間になりました(" + Span(TimeSpan.FromSeconds(Cfg.TimerSeconds)) + ")", Cfg.TimerSound, false);
         }
-        if (Cfg.Feeds.Count > 0 && now >= nextCalendar) ReadCalendar();
+        if (Cfg.HasCalendar && now >= nextCalendar) ReadCalendar();
         if (Cfg.AutoUpdate && now >= nextUpdate && !checking) CheckUpdate(false);
 
         Point c = Cursor.Position;
@@ -281,7 +281,7 @@ public class Gadget : Form
         if (Mode == Mode.Stopwatch)
             for (int i = Laps.Count - 1; i >= Math.Max(0, Laps.Count - 5); i--)
                 l.Add("ラップ" + (i + 1) + "  " + Lap(Laps[i] - (i > 0 ? Laps[i - 1] : TimeSpan.Zero)) + "  /  " + Lap(Laps[i]));
-        if (Mode == Mode.Clock && Cfg.Feeds.Count > 0)
+        if (Mode == Mode.Clock && Cfg.HasCalendar)
         {
             List<CalEvent> e = Schedule.Where(x => x.End > now || x.Start >= now).Take(Cfg.CalendarLines).ToList();
             l.AddRange(e.Select(x => When(x, now) + "  " + x.Title));
@@ -681,7 +681,10 @@ public class Gadget : Form
         if (reading) { nextCalendar = DateTime.MinValue; return; }
         reading = true;
         nextCalendar = DateTime.Now.AddMinutes(10);
+        int revision = calendarRevision;
         List<Feed> feeds = Cfg.Feeds.ToList();
+        GoogleAccount google = Cfg.Google;
+        List<GoogleCalendar> shared = google == null ? new List<GoogleCalendar>() : google.Calendars.ToList();
         List<CalEvent> all = new List<CalEvent>();
         List<string> errors = new List<string>();
         Background(delegate
@@ -691,27 +694,34 @@ public class Gadget : Form
                 try { all.AddRange(ICal.Read(ICal.Download(f.Url()), DateTime.Today, DateTime.Today.AddDays(8))); }
                 catch (Exception e) { errors.Add(f.Name + ": " + e.Message); }
             }
+            foreach (GoogleCalendar c in shared)
+            {
+                try { all.AddRange(Google.Events(Feed.Open(google.Secret), c.Id, DateTime.Today, DateTime.Today.AddDays(8))); }
+                catch (Exception e) { errors.Add(c.Name + ": " + e.Message); }
+            }
         }, delegate
         {
             reading = false;
+            if (revision != calendarRevision) { nextCalendar = DateTime.MinValue; return; } // 読んでいる間に選び直された
             // 一部でも失敗したときは、前に読めた予定を消さない
-            if (errors.Count == 0 || Schedule.Count == 0) Schedule = ICal.Sort(all);
-            if (errors.Count < feeds.Count) CalendarRead = DateTime.Now;
+            if (errors.Count == 0 || Schedule.Count == 0) Schedule = ICal.Sort(all.GroupBy(x => x.Start.Ticks + "|" + x.End.Ticks + "|" + x.Title).Select(x => x.First())); // 複数のカレンダーにある同じ予定は1つにまとめる
+            if (errors.Count < feeds.Count + shared.Count) CalendarRead = DateTime.Now;
             CalendarStatus = errors.Count > 0 ? string.Join("\r\n", errors) : "";
-            if (feeds.Count != Cfg.Feeds.Count) nextCalendar = DateTime.MinValue;
             dirty = true;
             if (settings != null && !settings.IsDisposed) settings.ShowCalendarStatus();
         });
     }
 
+    int calendarRevision;
     public void FeedsChanged()
     {
+        calendarRevision++;
         Schedule = new List<CalEvent>();
         CalendarStatus = "";
         CalendarRead = DateTime.MinValue;
         Cfg.Save();
         dirty = true;
-        if (Cfg.Feeds.Count > 0) ReadCalendar();
+        if (Cfg.HasCalendar) ReadCalendar();
     }
 
     // ---- 更新 ----

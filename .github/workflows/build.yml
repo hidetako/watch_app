@@ -25,7 +25,13 @@ jobs:
       - name: Japanese time zone
         run: tzutil /s "Tokyo Standard Time"
       - name: Build
-        run: cmd /c build.bat ci
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          cmd /c build.bat ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not $env:GOOGLE_CLIENT_ID) { '::warning::Google login is not registered yet' }
       - name: Build tests
         run: |
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /main:Tests /win32icon:src\app.ico /out:bin\Tests.exe $env:REFS.Split(' ') tests\Tests.cs src\*.cs
@@ -87,6 +93,11 @@ jobs:
         with:
           name: installer
           path: dist
+      - name: Google login must be embedded in a release
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+        run: if ($env:GOOGLE_CLIENT_ID -notmatch '^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$') { throw 'GOOGLE_CLIENT_ID is missing or malformed' }
       - name: Release
         if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main'
         env:

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -30,7 +31,7 @@ public static class Tests
     {
         Console.OutputEncoding = Encoding.UTF8;
         Config.Folder = Path.Combine(Path.GetTempPath(), "WatchAppTest" + Process.GetCurrentProcess().Id);
-        if (a[0] == "logic") Logic();
+        if (a[0] == "logic") { Logic(); GoogleLogic(); }
         else if (a[0] == "gui") Gui(a[1]);
         else if (a[0] == "online") Online();
         else if (a[0] == "update")
@@ -116,6 +117,90 @@ public static class Tests
         Is(Faces.Analog.Select(f => f.Name).Concat(Faces.Digital.Select(f => f.Name)).Distinct().Count(), 30, "デザイン名の重複なし");
     }
 
+    // Googleの代わりをする小さなサーバーで、ログインから予定の読み取りまでを確かめる
+    static readonly List<string> seen = new List<string>();
+    static string revoked = "";
+    static void Serve(HttpListenerContext c)
+    {
+        string body = new StreamReader(c.Request.InputStream).ReadToEnd(), path = c.Request.Url.AbsolutePath, q = c.Request.Url.Query, r = "{}";
+        lock (seen) seen.Add(path + q + " " + body);
+        bool auth = c.Request.Headers["Authorization"] == "Bearer AT";
+        if (path == "/token") { if (body.Contains("refresh_token=BAD")) { c.Response.StatusCode = 400; r = "{\"error\":\"invalid_grant\"}"; } else r = "{\"access_token\":\"AT\",\"expires_in\":3600,\"refresh_token\":\"RT\",\"scope\":\"" + scope + "\"}"; }
+        else if (path == "/revoke") revoked = body;
+        else if (!auth) c.Response.StatusCode = 401;
+        else if (path.EndsWith("calendarList")) r = q.Contains("pageToken=P2") ? "{\"items\":[{\"id\":\"me@example.com\",\"summary\":\"自分\",\"primary\":true,\"accessRole\":\"owner\"}]}" : "{\"nextPageToken\":\"P2\",\"items\":[{\"id\":\"x#y@group.v.calendar.google.com\",\"summary\":\"元の名前\",\"summaryOverride\":\"共有の予定\",\"accessRole\":\"reader\"}]}";
+        else if (path.Contains("gone")) { c.Response.StatusCode = 404; }
+        else r = "{\"items\":[{\"summary\":\"会議\",\"location\":\"A室\",\"start\":{\"dateTime\":\"2026-12-25T05:00:00Z\"},\"end\":{\"dateTime\":\"2026-12-25T15:00:00+09:00\"}},{\"start\":{\"date\":\"2026-12-25\"},\"end\":{\"date\":\"2026-12-26\"}},{\"summary\":\"昨日\",\"start\":{\"date\":\"2026-12-24\"},\"end\":{\"date\":\"2026-12-25\"}},{\"summary\":\"欠席\",\"attendees\":[{\"self\":true,\"responseStatus\":\"declined\"}],\"start\":{\"date\":\"2026-12-25\"},\"end\":{\"date\":\"2026-12-26\"}}]}";
+        byte[] b = Encoding.UTF8.GetBytes(r);
+        c.Response.OutputStream.Write(b, 0, b.Length);
+        c.Response.Close();
+    }
+    const string Readonly = "https://www.googleapis.com/auth/calendar.readonly";
+    static string scope = Readonly;
+
+    static HttpListener Fake()
+    {
+        HttpListener h = new HttpListener();
+        h.Prefixes.Add("http://127.0.0.1:18765/");
+        h.Start();
+        new Thread(delegate() { try { while (true) Serve(h.GetContext()); } catch (Exception) { } }) { IsBackground = true }.Start();
+        Google.TokenUrl = "http://127.0.0.1:18765/token"; Google.RevokeUrl = "http://127.0.0.1:18765/revoke"; Google.ApiUrl = "http://127.0.0.1:18765/";
+        Google.ClientId = "ID"; Google.ClientSecret = "SEC";
+        return h;
+    }
+    static string Get(string url) { try { using (WebClient w = new WebClient { Encoding = Encoding.UTF8 }) return w.DownloadString(url); } catch (WebException) { return "ERR"; } }
+
+    // ブラウザーの代わり。まず無関係な接続と偽の応答を送り、そのあと正しい応答を返す
+    static void Browser(string url, string answer)
+    {
+        Dictionary<string, string> q = url.Substring(url.IndexOf('?') + 1).Split('&').Select(x => x.Split('=')).ToDictionary(x => x[0], x => Uri.UnescapeDataString(x[1]));
+        challenge = q["code_challenge"];
+        Is(q["scope"] + " " + q["redirect_uri"].StartsWith("http://127.0.0.1:"), Readonly + " True", "読み取りだけの許可を求める");
+        new Thread(delegate()
+        {
+            string s = q["redirect_uri"] + "/";
+            Is(Get(s + "favicon.ico") + Get(s + "?code=FAKE&state=wrong"), "ERRERR", "合言葉の違う応答は受け付けない");
+            Get(s + "?" + answer + "&state=" + q["state"]);
+        }) { IsBackground = true }.Start();
+    }
+    static string challenge;
+
+    static void GoogleLogic()
+    {
+        using (HttpListener h = Fake())
+        {
+            Google.OpenBrowser = u => Browser(u, "code=4%2FCODE");
+            string t = new Google.Login().Run();
+            Is(t, "RT", "Googleのログイン");
+            string post = seen.First(x => x.StartsWith("/token"));
+            string verifier = post.Split('&').First(x => x.StartsWith("code_verifier=")).Substring(14);
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+                Is(Convert.ToBase64String(sha.ComputeHash(Encoding.ASCII.GetBytes(verifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_'), challenge, "ログインの横取り対策(PKCE)");
+            Is(post.Contains("code=4%2FCODE&"), true, "正しい応答だけを使う");
+            string me;
+            Is(string.Join(",", Google.Calendars(t, out me).Select(c => c.Name)) + " " + me, "自分,共有の予定 me@example.com", "共有を含む一覧(複数ページ)");
+            List<CalEvent> e = Google.Events(t, "x#y@group.v.calendar.google.com", D("2026-12-25 00:00"), D("2026-12-26 00:00"));
+            Is(string.Join(" | ", e.Select(x => x.Start.ToString("HH:mm") + "-" + x.End.ToString("HH:mm") + x.Title + x.Place + x.AllDay)), "14:00-15:00会議A室False | 00:00-00:00予定ありTrue", "予定の読み取り");
+            Is(seen.Last().Contains("x%23y"), true, "記号を含むカレンダー");
+            Throws(delegate { Google.Events(t, "gone", DateTime.Now, DateTime.Now); }, "共有が外れたカレンダー");
+            try { Google.Events("BAD", "a", DateTime.Now, DateTime.Now); Is(1, 0, "鍵が無効"); } catch (Exception x) { Is(x.Message.Contains("もう一度ログイン"), true, "鍵が無効なら案内する"); }
+            Google.Logout(t);
+            Is(revoked, "token=RT", "ログアウトで許可を取り消す");
+            Google.OpenBrowser = u => Browser(u, "error=access_denied");
+            Throws(delegate { new Google.Login().Run(); }, "許可しなかったとき");
+            scope = "openid";
+            Google.OpenBrowser = u => Browser(u, "code=A");
+            Throws(delegate { new Google.Login().Run(); }, "カレンダーの許可が外されたとき");
+            scope = Readonly;
+            Google.Login l = new Google.Login();
+            Google.OpenBrowser = delegate { new Thread(delegate() { Thread.Sleep(300); l.Cancel(); }) { IsBackground = true }.Start(); };
+            Is(l.Run(), null, "途中で取り消し");
+            Config c0 = new Config { Google = new GoogleAccount { Name = "me", Secret = Feed.Lock("RT"), Calendars = { new GoogleCalendar { Id = "a", Name = "あ" } } } };
+            c0.Save();
+            Is(Feed.Open(Config.Load().Google.Secret) + Config.Load().Google.Calendars[0].Name + File.ReadAllText(Path.Combine(Config.Folder, "config.xml")).Contains(">RT<"), "RTあFalse", "ログイン情報を暗号化して保存");
+        }
+    }
+
     static void Online()
     {
         string t = ICal.Download(ICal.CheckUrl("https://calendar.google.com/calendar/ical/ja.japanese%23holiday%40group.v.calendar.google.com/public/basic.ics"));
@@ -149,6 +234,7 @@ public static class Tests
         int m = b.Width / 2, d = b.Width / 6;
         return new[] { new Point(m - d, m - d), new Point(m + d, m - d), new Point(m - d, m + d), new Point(m + d, m + d) }.Average(p => b.GetPixel(p.X, p.Y).GetBrightness());
     }
+    static IEnumerable<Control> All(Control c) { return c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x))); }
     static Form Find<T>() where T : Form { return Application.OpenForms.OfType<T>().FirstOrDefault(); }
 
     static void Gui(string folder)
@@ -274,6 +360,34 @@ public static class Tests
         Is(c.Alarms.Last().Enabled, false, "1回だけのアラームは切れる");
         if (Find<AlertForm>() != null) Find<AlertForm>().Close();
         Is(Find<AlertForm>() == null, true, "止める");
+
+        // Googleログインの画面操作
+        HttpListener fake = Fake();
+        set.Close();
+        g.OpenSettings(3); Pump(400);
+        set = Find<SettingsForm>();
+        Google.OpenBrowser = delegate(string u) { Shot("google-wait", new Rectangle(0, 0, 1024, 768)).Dispose(); Browser(u, "code=A"); };
+        System.Windows.Forms.Timer ok = new System.Windows.Forms.Timer { Interval = 300 };
+        ok.Tick += delegate
+        {
+            PickForm f = (PickForm)Find<PickForm>();
+            if (f == null) return;
+            ok.Stop();
+            CheckedListBox l = f.Controls.OfType<CheckedListBox>().First();
+            Is(l.GetItemChecked(0) + "" + l.GetItemChecked(1), "TrueFalse", "最初は自分のカレンダーを選んでおく");
+            l.SetItemChecked(1, true);
+            Pump(200);
+            Shot("google-pick", f.Bounds).Dispose();
+            ((Button)f.AcceptButton).PerformClick();
+        };
+        ok.Start();
+        All(set).OfType<Button>().First(b => b.Text == "Googleでログイン").PerformClick();
+        Is(c.Google != null && c.Google.Calendars.Count == 2, true, "ログインして2つのカレンダーを選ぶ");
+        for (int i = 0; i < 50 && g.CalendarRead == DateTime.MinValue; i++) Pump(100);
+        Is(g.CalendarRead != DateTime.MinValue && g.CalendarStatus.Length == 0, true, "Googleの予定を読み込む");
+        Shot("google-settings", set.Bounds).Dispose();
+        c.Google = null; g.FeedsChanged();
+        fake.Stop();
 
         // 予定
         c.Feeds.Add(new Feed { Name = "仕事(例)", Secret = Feed.Lock("https://example.invalid/a.ics") });
