@@ -802,24 +802,25 @@ public static class Faces
             Draw.Box(g, Draw.B(0x161413, 215), new RectangleF(-23, 29, 46, 14), 4);
             Draw.Text(g, v.ShortDate, Draw.F(Draw.Jp, 9), Draw.C(0xfff2cf), 0, 36);
         } },
-        new AnalogFace { Name = "時報", Hand = 0x12303a, Accent = 0xe2622b, Ink = 0x12303a, Center = 0xe9f5f6, Kind = Hands.Taper, RingR = 45, DateY = 28, Dial = delegate(Graphics g)
+        new AnalogFace { Name = "学校", Hand = 0x1a1a1a, Accent = 0xd0302a, Ink = 0x3a3a38, Center = 0xfffef8, Kind = Hands.Bar, RingR = 41, DateY = 27, Dial = delegate(Graphics g)
         {
-            // 昔のテレビの時報を思わせる、淡い水色の盤面。分の目盛りは外側の青い帯に入れる
-            Draw.Rim(g, 0xf2f5f7, 0x7f8a92, 97, 5);
-            Draw.Disc(g, Draw.B(0x3a7f9b), 92);
-            Draw.Radial(g, 0xf8fdfd, 0x9cc3ca, 77);
+            // 教室の黒板の上にあるような、樹脂の枠の掛け時計
+            RectangleF r = new RectangleF(-98, -98, 196, 196);
+            Draw.Disc(g, Draw.Slope(r, 0xd9dcd8, 0x9ca19d, 70), 98);
+            Draw.Ring(g, Draw.C(0xf6f7f4, 200), 1.6f, 95.5);
+            Draw.Disc(g, Draw.Slope(r, 0x8f9490, 0xe6e8e4, 70), 87);
+            Draw.Disc(g, Draw.B(0x6f746f), 84.5);
+            Draw.Radial(g, 0xffffff, 0xf6f3e6, 83.5);
+            // 線路のような二重線の目盛り
+            Draw.Ring(g, Draw.C(0x1a1a1a), .8f, 80);
+            Draw.Ring(g, Draw.C(0x1a1a1a), .8f, 75);
+            Draw.Ticks(g, Draw.C(0x1a1a1a), 80, 75, 4.2f, 75, .9f);
+            Draw.Numbers(g, Draw.F(Draw.Jp, 23, true), Draw.C(0x1a1a1a), 60, i => i.ToString());
+            // ガラスの照り
             GraphicsState st = g.Save();
-            using (GraphicsPath c = new GraphicsPath())
-            {
-                c.AddEllipse(-77, -77, 154, 154);
-                g.SetClip(c, CombineMode.Intersect);
-                using (Pen p = new Pen(Draw.C(0x12303a, 16), .7f)) for (float y = -77; y < 77; y += 2.4f) g.DrawLine(p, -77, y, 77, y);
-            }
+            using (GraphicsPath c = new GraphicsPath()) { c.AddEllipse(-83.5f, -83.5f, 167, 167); g.SetClip(c, CombineMode.Intersect); }
+            using (Brush b = Draw.B(0x9fb4c0, 26)) g.FillPolygon(b, new[] { new PointF(-70, -90), new PointF(-22, -90), new PointF(-90, 30), new PointF(-90, -40) });
             g.Restore(st);
-            Draw.Ring(g, Draw.C(0xe9f5f6), 1.2f, 77.5);
-            Draw.Ticks(g, Draw.C(0xf4fbfb), 89, 80.5, 3, 85, 1);
-            using (Brush b = Draw.B(0xff8a4a)) g.FillPolygon(b, new[] { new PointF(-6, -90.5f), new PointF(6, -90.5f), new PointF(0, -80) });
-            Draw.Numbers(g, Draw.F(Draw.SansBold, 19), Draw.C(0x12303a), 61, i => i.ToString());
         } },
         new AnalogFace { Name = "スクエア", Hand = 0x2d3436, Accent = 0x00a88f, Ink = 0x4b5457, Center = 0xf4f5f4, Kind = Hands.Bar, Dial = delegate(Graphics g)
         {
