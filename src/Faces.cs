@@ -227,7 +227,7 @@ public abstract class Face
     }
 }
 
-public enum Hands { Taper, Bar, Breguet, Lume, Thin, Neon, Outline }
+public enum Hands { Taper, Bar, Breguet, Lume, Thin, Outline }
 
 // 盤面の座標は中心が原点、半径100
 public class AnalogFace : Face
@@ -240,6 +240,7 @@ public class AnalogFace : Face
     public float DateY = 34;
     public float RingR = 53;                  // タイマーの環の半径。文字盤の数字に重ならない大きさ
     public bool OwnDate, ExtraAlways;
+    public float OffsetY, Zoom = 1;           // 文字盤が中央にないデザインの、針の中心と倍率
 
     public override SizeF Unit { get { return new SizeF(200, 200); } }
 
@@ -256,7 +257,7 @@ public class AnalogFace : Face
             GraphicsState st = g.Save();
             if (pass == 0) g.TranslateTransform(1.2f, 1.8f);
             g.RotateTransform((float)deg);
-            Color c = pass == 0 ? Color.FromArgb(Kind == Hands.Neon ? 0 : 60, 0, 0, 0) : Draw.C(Hand);
+            Color c = pass == 0 ? Color.FromArgb(60, 0, 0, 0) : Draw.C(Hand);
             using (Brush b = new SolidBrush(c))
             using (GraphicsPath p = new GraphicsPath())
             {
@@ -269,7 +270,6 @@ public class AnalogFace : Face
                         p.AddPath(Draw.Round(new RectangleF(-w / 2, -len, w, len + 11), w * .2f), false);
                         break;
                     case Hands.Thin:
-                    case Hands.Neon:
                         p.AddPath(Draw.Round(new RectangleF(-w * .32f, -len, w * .64f, len), w * .32f), false);
                         break;
                     case Hands.Breguet:
@@ -281,7 +281,6 @@ public class AnalogFace : Face
                         p.AddPolygon(new[] { new PointF(-w * .22f, 10), new PointF(-w * .22f, -len * .25f), new PointF(-w * .5f, -len * .34f), new PointF(-w * .5f, -len * .88f), new PointF(0, -len), new PointF(w * .5f, -len * .88f), new PointF(w * .5f, -len * .34f), new PointF(w * .22f, -len * .25f), new PointF(w * .22f, 10) });
                         break;
                 }
-                if (Kind == Hands.Neon && pass == 1) Draw.Glow(g, p, c, 3.4f);
                 g.FillPath(b, p);
                 if (Kind == Hands.Breguet)
                     using (Pen n = new Pen(c, w * .3f)) g.DrawEllipse(n, -w * .55f, -len * .78f, w * 1.1f, w * 1.1f);
@@ -296,7 +295,8 @@ public class AnalogFace : Face
     public override void Front(Graphics g, View v)
     {
         GraphicsState st = g.Save();
-        g.TranslateTransform(100, 100);
+        g.TranslateTransform(100, 100 + OffsetY);
+        g.ScaleTransform(Zoom, Zoom);
         if (v.Mode == Mode.Clock)
         {
             if (Extra != null) Extra(g, v);
@@ -342,7 +342,6 @@ public class AnalogFace : Face
         using (GraphicsPath p = new GraphicsPath())
         {
             p.AddLine(0, from == 0 ? 18 : -from, 0, -len);
-            if (Kind == Hands.Neon) Draw.Glow(g, p, Draw.C(Accent), 3);
             using (Pen n = new Pen(Draw.C(Accent), from == 0 ? 1.5f : 3) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawPath(n, p);
         }
         g.Restore(st);
@@ -678,23 +677,26 @@ public static class Faces
                 Draw.Text(g, i == 11 ? "一" : "二", Draw.F(Draw.Mincho, 13, true), Draw.C(0x2b2320), p.X, p.Y + 6);
             }
         } },
-        new AnalogFace { Name = "ネオン", Hand = 0x3df5ff, Accent = 0xff3fb4, Ink = 0xbdf8ff, Center = 0x0c0a1c, Kind = Hands.Neon, Dial = delegate(Graphics g)
+        new AnalogFace { Name = "駅ホーム", Hand = 0x14181c, Accent = 0xd9480f, Ink = 0x3a4046, Center = 0xfffef6, Kind = Hands.Bar, RingR = 46, DateY = 30, Dial = delegate(Graphics g)
         {
-            Draw.Disc(g, Draw.B(0x0c0a1c), 97);
-            using (GraphicsPath p = new GraphicsPath())
+            // ホームの天井から下がる、内側から照らされた時計
+            foreach (int x in new[] { -46, 46 }) { RectangleF p = new RectangleF(x - 5, -100, 10, 22); Draw.Box(g, Draw.Slope(p, 0xc3c9ce, 0x6c747b, 0), p, 1); }
+            RectangleF r = new RectangleF(-94, -88, 188, 186);
+            Draw.Box(g, Draw.Slope(r, 0x2f5a4c, 0x173229, 90), r, 16);
+            Draw.Frame(g, Draw.C(0x7fa596), 1.4f, new RectangleF(-91.5f, -85.5f, 183, 181), 14);
+            g.TranslateTransform(0, 5);
+            g.ScaleTransform(.95f, .95f);
+            Draw.Disc(g, Draw.B(0xfff3c4, 70), 92);
+            Draw.Disc(g, Draw.B(0x0f1d18), 89);
+            Draw.Radial(g, 0xffffff, 0xfdf3d2, 86);
+            for (int i = 0; i < 60; i++)
             {
-                p.AddEllipse(-88, -88, 176, 176);
-                Draw.Glow(g, p, Draw.C(0xff3fb4), 4);
-                using (Pen n = new Pen(Draw.C(0xffb3e2), 2)) g.DrawPath(n, p);
+                bool q = i % 15 == 0, h = i % 5 == 0;
+                if (q) continue;
+                using (Pen p = new Pen(Draw.C(0x14181c), h ? 6 : 1.3f)) g.DrawLine(p, Draw.P(i * 6, 82), Draw.P(i * 6, h ? 64 : 77));
             }
-            for (int i = 0; i < 12; i++)
-                using (GraphicsPath p = new GraphicsPath())
-                {
-                    p.AddLine(Draw.P(i * 30, 79), Draw.P(i * 30, i % 3 == 0 ? 64 : 72));
-                    Draw.Glow(g, p, Draw.C(0x3df5ff), 3);
-                    using (Pen n = new Pen(Draw.C(0xc9fdff), 2)) g.DrawPath(n, p);
-                }
-        } },
+            Draw.Numbers(g, Draw.F(Draw.Condensed, 23, true), Draw.C(0x14181c), 63, i => i % 3 == 0 ? i.ToString() : null);
+        }, OffsetY = 5, Zoom = .95f },
         new AnalogFace { Name = "ウッド", Hand = 0xfff3dc, Accent = 0xffc65c, Ink = 0xffeccb, Center = 0x5b3517, Kind = Hands.Bar, Dial = delegate(Graphics g)
         {
             Draw.Disc(g, Draw.B(0x3f230e), 97);
@@ -733,12 +735,24 @@ public static class Faces
             Draw.Box(g, Draw.B(0x161413, 215), new RectangleF(-23, 29, 46, 14), 4);
             Draw.Text(g, v.ShortDate, Draw.F(Draw.Jp, 9), Draw.C(0xfff2cf), 0, 36);
         } },
-        new AnalogFace { Name = "パステル", RingR = 48, Hand = 0x7a5c86, Accent = 0xff7f9f, Ink = 0x8b6a97, Center = 0xffffff, Kind = Hands.Thin, Dial = delegate(Graphics g)
+        new AnalogFace { Name = "放送スタジオ", Hand = 0xffffff, Accent = 0xffc83d, Ink = 0xdbe7f5, Center = 0x10284a, Kind = Hands.Bar, RingR = 45, ExtraAlways = true, Dial = delegate(Graphics g)
         {
-            for (int i = 0; i < 12; i++) { PointF p = Draw.P(i * 30, 76); Draw.Disc(g, Draw.B(i % 2 == 0 ? 0xffc6d9 : 0xffd9c2), 21, p.X, p.Y); }
-            Draw.Disc(g, Draw.B(0xfffafc), 80);
-            int[] pal = { 0xf48fb1, 0xf6a97a, 0xe8c04f, 0x8fc98a, 0x6db7dd, 0xa98fd8 };
-            for (int i = 1; i <= 12; i++) { PointF p = Draw.P(i * 30, 65); Draw.Text(g, i.ToString(), Draw.F(Draw.Jp, 17, true), Draw.C(pal[i % 6]), p.X, p.Y); }
+            Draw.Rim(g, 0xd7dee6, 0x4d5a69);
+            Draw.Radial(g, 0x2a5ea3, 0x0b1c36, 91);
+            Draw.Disc(g, Draw.B(0x07142a, 150), 91);
+            Draw.Radial(g, 0x2d66b0, 0x0e2547, 76);
+            Draw.Numbers(g, Draw.F(Draw.Sans, 17, true), Color.White, 62, i => i.ToString());
+        }, Extra = delegate(Graphics g, View v)
+        {
+            // 秒が進むと、外側の60個の灯りが1つずつともる
+            int lit = v.Mode != Mode.Clock ? (int)Math.Round(v.Progress * 60) : v.Seconds ? v.Now.Second : -1;
+            for (int i = 0; i < 60; i++)
+            {
+                PointF p = Draw.P(i * 6, 83.5);
+                bool on = i <= lit, h = i % 5 == 0;
+                if (on) Draw.Disc(g, Draw.B(0xffc83d, 70), h ? 5 : 3.8, p.X, p.Y);
+                Draw.Disc(g, on ? Draw.B(0xffd766) : Draw.B(h ? 0xdbe7f5 : 0x47648c), h ? 3.2 : 2.1, p.X, p.Y);
+            }
         } },
         new AnalogFace { Name = "スクエア", Hand = 0x2d3436, Accent = 0x00a88f, Ink = 0x4b5457, Center = 0xf4f5f4, Kind = Hands.Bar, Dial = delegate(Graphics g)
         {
