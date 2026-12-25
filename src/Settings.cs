@@ -21,6 +21,8 @@ static class UI
         f.MaximizeBox = f.MinimizeBox = false;
         f.StartPosition = FormStartPosition.CenterScreen;
         f.ShowInTaskbar = false;
+        // 設定画面から開いた小さな画面のときも、ブラウザーなど別の画面に移ったら設定を手前に残さない
+        f.Deactivate += delegate { if (f.Owner is SettingsForm) f.Owner.TopMost = false; };
     }
 
     public static T At<T>(Control parent, T c, int x, int y, int w, int h) where T : Control
@@ -81,6 +83,9 @@ public class SettingsForm : Form
         tabs.TabPages.Add(p);
         return p;
     }
+
+    protected override void OnActivated(EventArgs e) { base.OnActivated(e); TopMost = cfg.TopMost; }
+    protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); TopMost = false; }
 
     public void Tab(int i)
     {
