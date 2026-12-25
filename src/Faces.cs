@@ -736,26 +736,34 @@ public static class Faces
                 Draw.Text(g, i == 11 ? "一" : "二", Draw.F(Draw.Mincho, 13, true), Draw.C(0x2b2320), p.X, p.Y + 6);
             }
         } },
-        new AnalogFace { Name = "駅ホーム", Hand = 0x14181c, Accent = 0xd9480f, Ink = 0x3a4046, Center = 0xfffef6, Kind = Hands.Bar, RingR = 46, DateY = 30, Dial = delegate(Graphics g)
+        new AnalogFace { Name = "駅ホーム", Hand = 0xc6f135, Accent = 0xf4ffc2, Ink = 0xc6f135, Center = 0x15603c, Kind = Hands.Bar, RingR = 46, DateY = 29, Dial = delegate(Graphics g)
         {
-            // ホームの天井から下がる、内側から照らされた時計
-            foreach (int x in new[] { -46, 46 }) { RectangleF p = new RectangleF(x - 5, -100, 10, 22); Draw.Box(g, Draw.Slope(p, 0xc3c9ce, 0x6c747b, 0), p, 1); }
-            RectangleF r = new RectangleF(-94, -88, 188, 186);
-            Draw.Box(g, Draw.Slope(r, 0x2f5a4c, 0x173229, 90), r, 16);
-            Draw.Frame(g, Draw.C(0x7fa596), 1.4f, new RectangleF(-91.5f, -85.5f, 183, 181), 14);
-            g.TranslateTransform(0, 5);
-            g.ScaleTransform(.95f, .95f);
-            Draw.Disc(g, Draw.B(0xfff3c4, 70), 92);
-            Draw.Disc(g, Draw.B(0x0f1d18), 89);
-            Draw.Radial(g, 0xffffff, 0xfdf3d2, 86);
+            // ホームの天井から下がる、金属の箱に入った緑の時計。文字と針は蛍光の黄緑
+            foreach (int x in new[] { -40, 40 }) { RectangleF p = new RectangleF(x - 4, -100, 8, 14); Draw.Box(g, Draw.Slope(p, 0xb9bfc4, 0x5f666c, 0), p, 1); }
+            RectangleF r = new RectangleF(-97, -91, 194, 190), w = new RectangleF(-84, -79, 168, 166);
+            Draw.Box(g, Draw.Slope(r, 0xd3d8dc, 0x868d94, 75), r, 9);
+            using (Pen p = new Pen(Draw.C(0xffffff, 34), .5f)) for (float y = r.Y + 3; y < r.Bottom - 2; y += 2.6f) g.DrawLine(p, r.X + 3, y, r.Right - 3, y);
+            Draw.Frame(g, Draw.C(0xeef1f3, 170), 1.2f, new RectangleF(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), 8);
+            using (Pen p = new Pen(Draw.C(0x5f666c, 150), .8f)) g.DrawLine(p, r.X + 2, 92.5f, r.Right - 2, 92.5f);
+            Draw.Box(g, Draw.B(0x4d5358), new RectangleF(w.X - 1.8f, w.Y - 1.8f, w.Width + 3.6f, w.Height + 3.6f), 4);
+            Draw.Box(g, Draw.Slope(w, 0x1c7a4a, 0x0e4a2d, 65), w, 3);
+            GraphicsState st = g.Save();
+            using (GraphicsPath glass = Draw.Round(w, 3)) g.SetClip(glass, CombineMode.Intersect);
+            // ガラスへの映り込み
+            foreach (int x in new[] { -58, 34 }) using (Brush b = Draw.B(0xffffff, x < 0 ? 15 : 10)) g.FillPolygon(b, new[] { new PointF(x, w.Y), new PointF(x + 44, w.Y), new PointF(x - 26, w.Bottom), new PointF(x - 70, w.Bottom) });
+            using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(w.X, w.Y - 1, w.Width, 14), Draw.C(0x000000, 90), Draw.C(0x000000, 0), 90f)) g.FillRectangle(b, w.X, w.Y, w.Width, 12);
+            g.Restore(st);
+            g.TranslateTransform(0, 4);
             for (int i = 0; i < 60; i++)
             {
-                bool q = i % 15 == 0, h = i % 5 == 0;
-                if (q) continue;
-                using (Pen p = new Pen(Draw.C(0x14181c), h ? 6 : 1.3f)) g.DrawLine(p, Draw.P(i * 6, 82), Draw.P(i * 6, h ? 64 : 77));
+                GraphicsState t = g.Save();
+                g.RotateTransform(i * 6);
+                if (i % 5 == 0) Draw.Box(g, Draw.B(0xc6f135), new RectangleF(-2.4f, -80, 4.8f, 6.5f), 1.2f);
+                else Draw.Disc(g, Draw.B(0xc6f135), .95, 0, -76.8);
+                g.Restore(t);
             }
-            Draw.Numbers(g, Draw.F(Draw.Condensed, 23, true), Draw.C(0x14181c), 63, i => i % 3 == 0 ? i.ToString() : null);
-        }, OffsetY = 5, Zoom = .95f },
+            Draw.Numbers(g, Draw.F(Draw.Condensed, 19), Draw.C(0xc6f135), 62, i => i.ToString());
+        }, OffsetY = 4 },
         new AnalogFace { Name = "ウッド", Hand = 0xfff3dc, Accent = 0xffc65c, Ink = 0xffeccb, Center = 0x5b3517, Kind = Hands.Bar, Dial = delegate(Graphics g)
         {
             Draw.Disc(g, Draw.B(0x3f230e), 97);
