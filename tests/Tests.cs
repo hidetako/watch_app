@@ -465,6 +465,7 @@ public static class Tests
         foreach (Form f in new Form[] { new TimerForm(c), new AlarmForm(c.Alarms.Last(), c), new FeedForm() }) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(500, 100); f.Show(); f.Activate(); Pump(300); Shot(f.GetType().Name, f.Bounds).Dispose(); f.Close(); }
 
         // 動く数字を実際の画面で動かす
+        set.Hide();
         foreach (int k in new[] { 3, 4 })
         {
             g.Pick(false, k); g.Apply(); Cursor.Position = new Point(5, 5);
