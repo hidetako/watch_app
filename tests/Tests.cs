@@ -466,15 +466,21 @@ public static class Tests
 
         // 動く数字を実際の画面で動かす
         set.Hide();
+        Console.WriteLine("Windows animations: " + Gadget.WindowsAnimations);
+        Motion.Force = true;
         foreach (int k in new[] { 3, 4 })
         {
             g.Pick(false, k); g.Apply(); Cursor.Position = new Point(5, 5);
             Pump(400);
             int second = DateTime.Now.Second;
             while (DateTime.Now.Second == second) Pump(5);
-            Pump(60);
+            for (int i = 0; i < 60 && !g.Moving; i++) Pump(5);
+            Is(g.Moving, true, Faces.Digital[k].Name + "が画面で動く");
             Rectangle f = new Rectangle(c.X, c.Y, (int)(320 * c.Size / 200f), (int)(140 * c.Size / 200f));
-            for (int i = 0; i < 4; i++) { Shot("motion-" + k + "-" + i, f).Dispose(); Pump(45); }
+            for (int i = 0; i < 4; i++) { Shot("motion-" + k + "-" + i, f).Dispose(); Pump(k == 3 ? 25 : 70); }
+            int still = 0;
+            for (int i = 0; i < 40; i++) { Pump(20); if (!g.Moving) still++; }
+            Is(still > 5, true, Faces.Digital[k].Name + "は変わり終えると止まる");
             Stopwatch one = Stopwatch.StartNew();
             for (int i = 0; i < 40; i++) g.Resize2(c.Size);
             Console.WriteLine("draw " + Faces.Digital[k].Name + " " + one.ElapsedMilliseconds / 40.0 + " ms");

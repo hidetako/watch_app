@@ -204,6 +204,8 @@ public class Gadget : Form
     }
 
     readonly Motion motion = new Motion();
+    public bool Moving { get { return motion.Active; } }
+    public static bool WindowsAnimations { get { return Native.Animations(); } }
     readonly Stopwatch clock = Stopwatch.StartNew();
     Point origin;       // ウィンドウの左上
     bool above;         // 下に余裕がないので、ボタンや予定を盤面の上に出している
@@ -352,7 +354,7 @@ public class Gadget : Form
         List<string> lines = Lines(now);
         DigitalFace d = Face as DigitalFace;
         v.Motion = motion;
-        motion.Update(d == null || !Native.Animations() ? MotionKind.None : d.Moves, v, clock.Elapsed.TotalSeconds);
+        motion.Update(d == null || !(Motion.Force || Native.Animations()) ? MotionKind.None : d.Moves, v, clock.Elapsed.TotalSeconds);
         dirty |= motion.Active;
         string key = v.Main + v.Sec + v.Caption + v.ShortDate + v.Mode + now.Minute + (Cfg.Seconds ? now.Second : 0) + v.Running + string.Join("\n", lines);
         if (!dirty && key == frameKey) return;

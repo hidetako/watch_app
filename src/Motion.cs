@@ -29,6 +29,7 @@ public class Motion
     double last, nextFlicker = 5, flickerEnd;
     string flickerSlot = "";
     public bool Active { get; private set; }
+    public static bool Force;       // 自動テスト用。Windowsの設定に関係なく動かす
 
     static char Digit(int n) { return (char)('0' + (n % 10 + 10) % 10); }
 
