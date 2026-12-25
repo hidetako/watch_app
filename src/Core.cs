@@ -195,6 +195,12 @@ public static class Sound
         return m.ToArray();
     }
 
+    static bool testing;
+
+    // 試し聞き。画面を閉じたら StopTest で止める(鳴っているアラームは止めない)
+    public static void Test(int kind, int volume) { Play(kind, volume, false); testing = true; }
+    public static void StopTest() { if (testing) Stop(); }
+
     public static void Play(int kind, int volume, bool loop)
     {
         Stop();
@@ -204,6 +210,7 @@ public static class Sound
 
     public static void Stop()
     {
+        testing = false;
         if (player == null) return;
         player.Stop();
         player.Dispose();

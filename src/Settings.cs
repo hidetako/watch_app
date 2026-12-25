@@ -22,6 +22,7 @@ static class UI
         f.StartPosition = FormStartPosition.CenterScreen;
         f.ShowInTaskbar = false;
         // 設定画面から開いた小さな画面のときも、ブラウザーなど別の画面に移ったら設定を手前に残さない
+        f.FormClosed += delegate { Sound.StopTest(); };
         f.Deactivate += delegate { if (f.Owner is SettingsForm) f.Owner.TopMost = false; };
     }
 
@@ -185,7 +186,7 @@ public class SettingsForm : Form
         UI.Label(p, "音量", 16, 408, 60);
         TrackBar v = UI.At(p, new TrackBar { Minimum = 0, Maximum = 100, TickFrequency = 10, Value = cfg.Volume }, 76, 404, 300, 45);
         v.ValueChanged += delegate { cfg.Volume = v.Value; g.Apply(); };
-        UI.Button(p, "音を確かめる", 390, 404, 130, delegate { Sound.Play(alarms.SelectedItems.Count > 0 ? ((AlarmItem)alarms.SelectedItems[0].Tag).Sound : 0, cfg.Volume, false); });
+        UI.Button(p, "音を確かめる", 390, 404, 130, delegate { Sound.Test(alarms.SelectedItems.Count > 0 ? ((AlarmItem)alarms.SelectedItems[0].Tag).Sound : 0, cfg.Volume); });
         UI.Label(p, "PCの電源が切れているとき、スリープ中、このアプリを終了しているときは鳴りません。", 16, 460, 610);
         FillAlarms();
     }
@@ -356,7 +357,7 @@ public class TimerForm : Form
         for (int i = 0; i < preset.Length; i++) { int k = preset[i]; UI.Button(this, k + "分", 24 + i * 59, 72, 55, delegate { h.Value = 0; m.Value = k; s.Value = 0; }); }
         UI.Label(this, "音", 24, 126, 40);
         sound = UI.Sounds(this, 64, 126, c.TimerSound);
-        UI.Button(this, "音を確かめる", 206, 122, 120, delegate { Sound.Play(sound.SelectedIndex, c.Volume, false); });
+        UI.Button(this, "音を確かめる", 206, 122, 120, delegate { Sound.Test(sound.SelectedIndex, c.Volume); });
         AcceptButton = UI.Button(this, "開始", 88, 184, 92, delegate { StartNow = true; Done(); });
         UI.Button(this, "設定だけ", 188, 184, 92, Done);
         Button x = UI.Button(this, "キャンセル", 288, 184, 92, delegate { });
@@ -403,7 +404,7 @@ public class AlarmForm : Form
         UI.Label(this, "曜日を選ばないと、次にその時刻になったとき1回だけ鳴ります。", 20, 134, 410);
         UI.Label(this, "音", 20, 172, 70);
         ComboBox s = UI.Sounds(this, 96, 172, a.Sound);
-        UI.Button(this, "音を確かめる", 238, 168, 120, delegate { Sound.Play(s.SelectedIndex, c.Volume, false); });
+        UI.Button(this, "音を確かめる", 238, 168, 120, delegate { Sound.Test(s.SelectedIndex, c.Volume); });
         AcceptButton = UI.Button(this, "保存", 220, 228, 94, delegate
         {
             Result = new AlarmItem { Hour = (int)h.Value, Minute = (int)m.Value, Label = name.Text.Trim(), Sound = s.SelectedIndex, Days = Enumerable.Range(0, 7).Sum(i => d[i].Checked ? 1 << i : 0) };
