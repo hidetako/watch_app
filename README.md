@@ -1,1 +1,28 @@
-# watch_app
+# 時計ガジェット (watch_app)
+
+Windowsのデスクトップに置く時計です。発行: 安藤病院
+
+![アナログ15種類](docs/manual/faces-analog.png)
+![デジタル15種類](docs/manual/faces-digital.png)
+
+- **ダウンロード:** [最新のリリース](https://github.com/hidetako/watch_app/releases/latest) の `WatchApp-Setup-x.y.z.exe`
+- **使い方:** [取扱説明書 (PDF)](docs/WatchApp-manual.pdf)
+- **機能:** アナログ・デジタル各15デザイン、タイマー、ストップウォッチ、アラーム、大きさの変更、Googleカレンダーの予定表示、自動更新
+- **対応:** Windows 10 / 11 (64ビット)。管理者の権限はいりません。
+
+## 開発
+
+- `build.bat` … Windows標準のC#コンパイラで `bin\WatchApp.exe` を作ります。
+- `src/Faces.cs` 盤面のデザイン / `src/Gadget.cs` 時計の本体 / `src/Settings.cs` 設定画面 / `src/Calendar.cs` カレンダーの読み込み / `src/Core.cs` 設定・アラーム・更新
+- `installer/WatchApp.iss` … インストーラー (Inno Setup 6)
+- `docs/manual/manual.html` … 説明書の元原稿。ブラウザーの印刷でPDFにします。
+- `main` にpushするたびに、GitHub ActionsがWindows上でビルドとテストを行います。
+
+### 新しい版を出す
+
+1. `src/Core.cs` の `AssemblyVersion` と `AssemblyFileVersion` を上げる(例: `1.1.0.0`)
+2. `docs/release-notes/v1.1.0.md` に変更点を書く
+3. `main` にpushする
+4. GitHubの Actions → build → Run workflow で「リリースとして公開する」にチェックを入れて実行する
+
+テストに通るとリリースが公開され、利用者の時計は自動で更新されます(6時間ごとに確認)。

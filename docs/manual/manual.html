@@ -1,0 +1,65 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>時計ガジェット 取扱説明書</title><style>
+@page{size:A4;margin:17mm 18mm 18mm;@bottom-center{content:counter(page) " / " counter(pages);font:9pt "Noto Sans CJK JP";color:#555}}
+body{font:11pt/1.65 "Noto Sans CJK JP";color:#1b1b1b;margin:0}
+h1{font-size:23pt;margin:0;line-height:1.3}.sub{color:#555;margin:0 0 5mm}
+h2{font-size:14.5pt;border-bottom:1.5pt solid #1f4e79;color:#1f4e79;margin:6mm 0 2mm;padding-bottom:1mm;break-after:avoid}
+p{margin:1.5mm 0}ol,ul{margin:1.5mm 0;padding-left:6.5mm}li{margin:.8mm 0;break-inside:avoid}
+.warn{border:1.2pt solid #b3261e;padding:2.5mm 4mm;margin:4mm 0;break-inside:avoid}.warn b.t{color:#b3261e}
+table{border-collapse:collapse;width:100%;margin:2mm 0;font-size:10.5pt;line-height:1.5}th,td{border:.6pt solid #999;padding:1.4mm 2.5mm;text-align:left;vertical-align:top}th{background:#e9eff5;white-space:nowrap}tr{break-inside:avoid}td:first-child{white-space:nowrap}
+.row{display:flex;gap:7mm;align-items:flex-start;break-inside:avoid}.row>div{flex:1}
+figure{margin:0;flex:none;break-inside:avoid}img{display:block}figcaption{font-size:9pt;color:#555;margin-top:1mm}.pb{break-before:page}</style>
+<h1>時計ガジェット 取扱説明書</h1><p class="sub">Windows用 デスクトップ時計　／　v1.0.0　2026年12月25日　／　発行: 安藤病院</p>
+<p>デスクトップに置いておく時計です。アナログ15種類・デジタル15種類のデザインから選べ、タイマー、ストップウォッチ、アラーム、Googleカレンダーの予定表示が使えます。</p>
+<div class="warn"><b class="t">使う前にお読みください</b><ul>
+<li>PCの電源が切れているとき、スリープ中、アプリを終了しているときは、アラームもタイマーも鳴りません。</li>
+<li>PCの音量が0やミュートのときは、画面の知らせだけになります。</li>
+<li>投薬や処置など、遅れると困る時間の管理をこのアプリだけに任せないでください。</li></ul></div>
+<h2>1. インストールする</h2><ol>
+<li>配布ページ github.com/hidetako/watch_app/releases を開き、いちばん上の版の「WatchApp-Setup-（版の番号）.exe」をダウンロードします。</li>
+<li>ダブルクリックし、画面の案内に沿って進めます。管理者の権限はいりません。</li>
+<li>「Windowsの起動時に自動で開く」にチェックを入れておくと、PCを起動するたびに時計が出ます。</li></ol>
+<p>電子署名の証明書を付けていないため、「WindowsによってPCが保護されました」と表示されることがあります。上の配布ページから入手したファイルであることを確かめたうえで、「詳細情報」→「実行」を選んでください。</p>
+<h2>2. 時計の操作</h2>
+<div class="row"><figure><img src="gadget-hover.png" style="width:52mm"><figcaption>カーソルを乗せるとボタンが出ます</figcaption></figure><div><table>
+<tr><th>したいこと</th><th>操作</th></tr>
+<tr><td>場所を変える</td><td>時計を引いて動かす</td></tr>
+<tr><td>大きさを変える</td><td>右下の角の印を引く。または Ctrl キーを押しながらホイールを回す。設定の「表示」でも変えられます</td></tr>
+<tr><td>アナログとデジタルの切り替え</td><td>時計をダブルクリック</td></tr>
+<tr><td>デザインを選ぶ</td><td>「設定」→「デザイン」</td></tr>
+<tr><td>すべてのメニュー</td><td>時計を右クリック</td></tr>
+<tr><td>隠す・戻す</td><td>右クリック→「隠す」。画面右下の通知領域のアイコンを押すと戻ります</td></tr>
+<tr><td>終了する</td><td>右クリック→「終了」</td></tr></table></div></div>
+<h2 class="pb">3. デザインの一覧</h2>
+<figure><img src="faces-analog.png" style="width:174mm"><figcaption>アナログ: 1段目 スタンダード、ミッドナイト、ローマン、ミニマル、ステーション　2段目 パイロット、ダイバー、クロノグラフ、和時計、ネオン　3段目 ウッド、スケルトン、パステル、スクエア、レトロ計器</figcaption></figure>
+<figure style="margin-top:5mm"><img src="faces-digital.png" style="width:174mm"><figcaption>デジタル: 1段目 液晶、赤色LED、青色LED、ニキシー管、パタパタ　2段目 ドットマトリクス、ターミナル、ライト、ダーク、ネオンサイン　3段目 和紙、ガラス、黒板、蛍光表示管、空の色（時刻で色が変わります）</figcaption></figure>
+<p>タイマーとストップウォッチも、選んだデザインで表示されます。</p>
+<h2 class="pb">4. タイマーとストップウォッチ</h2>
+<div class="row"><figure><img src="timer.png" style="width:44mm"><figcaption>タイマー</figcaption></figure><figure><img src="stopwatch.png" style="width:44mm"><figcaption>ストップウォッチ</figcaption></figure><div>
+<p><b>タイマー</b>　「タイマー」を押し、「時間を設定」で時間と音を決めて「開始」を押します。右クリック→「タイマー」から、1分～60分をすぐに始めることもできます。</p>
+<p><b>ストップウォッチ</b>　「計測」を押し、「開始」「停止」「ラップ」で測ります。直近5件のラップが、区間の時間／合計の時間の順に出ます。</p>
+<p>時計の表示に戻しても計測は続き、時計の下に残り時間や経過時間が出ます。</p></div></div>
+<h2>5. アラーム</h2>
+<div class="row"><figure><img src="settings-2.png" style="width:82mm"></figure><div><ol style="margin-top:0">
+<li>「アラーム」を押し、「追加」を押します。</li><li>時刻、名前、くり返す曜日、音を選んで「保存」を押します。曜日を選ばないと1回だけ鳴ります。</li>
+<li>鳴ったら「止める」か「5分後にまた」を押します。</li></ol><p>一覧のチェックを外すと、消さずに止めておけます。</p></div></div>
+<h2 class="pb">6. Googleカレンダーの予定を取り込む</h2>
+<div class="row"><figure><img src="calendar.png" style="width:48mm"><figcaption>表示の例（予定は架空です）</figcaption></figure><div><ol style="margin-top:0">
+<li>「設定」→「カレンダー」の「Googleカレンダーの設定を開く」を押します。</li>
+<li>左の一覧から、取り込むカレンダーを選びます。</li>
+<li>「カレンダーの統合」にある「iCal形式の非公開URL」をコピーします。</li>
+<li>「追加...」を押して貼り付け、「追加」を押します。複数のカレンダーを追加できます。</li></ol></div></div>
+<div class="warn"><b class="t">非公開URLの扱い</b><ul><li>このURLを知っている人は、誰でもそのカレンダーの予定を読めます。メールなどで他の人に送らないでください。</li>
+<li>アプリは暗号化してこのPCだけに保存します。もれたおそれがあるときは、Googleカレンダーの同じ画面でURLをリセットしてください。</li>
+<li>予定の名前がデスクトップに出ます。人に見える画面では、出す予定の数を0にしてください。</li></ul></div>
+<ul><li>7日先までの予定を10分ごとに読み直します。Google側の都合で、変更の反映が遅れることがあります。</li>
+<li>予定の前に音と画面で知らせます（終日の予定は除く）。何分前に知らせるかは同じ画面で選べます。</li>
+<li>取り込みは表示だけです。このアプリからGoogleカレンダーの予定は変えられません。</li>
+<li>病院などの組織のアカウントでは、管理者の設定で非公開URLが出ないことがあります。</li></ul>
+<h2>7. 更新</h2>
+<p>新しい版が出ると、自動でダウンロードして入れ替えます。時計が一度閉じ、自動で開き直します。設定は残ります。タイマーや計測の途中、アラームの直前には更新しません。止めたいときは「設定」→「更新・情報」のチェックを外してください。</p>
+<h2>8. 困ったとき</h2><table>
+<tr><th>症状</th><th>対処</th></tr>
+<tr><td>時計が見当たらない</td><td>通知領域のアイコンを押すか、スタートメニューの「時計ガジェット」をもう一度開きます</td></tr>
+<tr><td>動かせない・大きさを変えられない</td><td>右クリック→「位置と大きさを固定」のチェックを外します</td></tr>
+<tr><td>予定が出ない</td><td>「設定」→「カレンダー」の下の欄に理由が出ます。URLの末尾が .ics か確かめます</td></tr>
+<tr><td>アンインストールしたい</td><td>時計を終了してから、Windowsの「設定」→「アプリ」で「時計ガジェット」を削除します</td></tr></table>

@@ -1,0 +1,275 @@
+// 自動テスト。 Tests.exe logic | gui <画像の保存先> | online | update
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+public static class Tests
+{
+    static int failed;
+    static void Is(object got, object want, string what)
+    {
+        bool ok = Equals(got, want);
+        if (!ok) failed++;
+        Console.WriteLine((ok ? "ok   " : "FAIL ") + what + (ok ? "" : "  got=" + got + " want=" + want));
+    }
+    static void Throws(Action a, string what)
+    {
+        try { a(); } catch (Exception) { Is(true, true, what); return; }
+        Is("no error", "error", what);
+    }
+
+    [STAThread]
+    public static int Main(string[] a)
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        Config.Folder = Path.Combine(Path.GetTempPath(), "WatchAppTest" + Process.GetCurrentProcess().Id);
+        if (a[0] == "logic") Logic();
+        else if (a[0] == "gui") Gui(a[1]);
+        else if (a[0] == "online") Online();
+        else if (a[0] == "update")
+        {
+            Config.Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WatchApp");
+            ReleaseInfo r = Updater.Latest();
+            Console.WriteLine("latest " + r.Version);
+            using (Process p = Updater.Install(Updater.Download(r), true)) { if (!p.WaitForExit(120000)) failed++; else Is(p.ExitCode, 0, "setup"); }
+        }
+        Console.WriteLine(failed == 0 ? "ALL OK" : failed + " FAILED");
+        return failed == 0 ? 0 : 1;
+    }
+
+    static DateTime D(string s) { return DateTime.ParseExact(s, "yyyy-MM-dd HH:mm", null); }
+
+    static string Cal(string body, string from, string to)
+    {
+        string t = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Test/Plus9\r\nBEGIN:STANDARD\r\nTZOFFSETFROM:+0900\r\nTZOFFSETTO:+0900\r\nDTSTART:19700101T000000\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n" + body.Replace("\n", "\r\n") + "\r\nEND:VCALENDAR\r\n";
+        return string.Join(" | ", ICal.Read(t, D(from), D(to)).Select(e => (e.AllDay ? e.Start.ToString("MM-dd") : e.Start.ToString("MM-dd HH:mm") + "-" + e.End.ToString("HH:mm")) + " " + e.Title));
+    }
+    static string Ev(string s) { return "BEGIN:VEVENT\n" + s + "\nEND:VEVENT"; }
+
+    static void Logic()
+    {
+        // アラーム(2026-12-25 は金曜日)
+        AlarmItem w = new AlarmItem { Hour = 7, Minute = 30, Days = 62 };
+        Is(w.Next(D("2026-12-25 07:29")), D("2026-12-25 07:30"), "平日: 当日");
+        Is(w.Next(D("2026-12-25 07:30")), D("2026-12-28 07:30"), "平日: 金曜の次は月曜");
+        Is(new AlarmItem { Hour = 0, Days = 1 << 5 }.Next(D("2026-12-25 00:00")), D("2027-01-01 00:00"), "週1回: 翌週");
+        Is(new AlarmItem { Hour = 7, Days = 127, Enabled = false }.Next(D("2026-12-25 00:00")), DateTime.MaxValue, "オフ");
+        Is(AlarmItem.NextTime(6, 0, D("2026-12-25 07:00")), D("2026-12-26 06:00"), "1回だけ: 過ぎた時刻は翌日");
+        Is(w.DaysText + new AlarmItem { Days = 10 }.DaysText, "平日(月～金)月水", "曜日の表示");
+        Is(Gadget.Span(TimeSpan.FromSeconds(3725)) + " " + Gadget.Span(TimeSpan.FromSeconds(65)), "1:02:05 01:05", "時間の表示");
+
+        // 予定
+        Is(Cal(Ev("DTSTART:20261225T050000Z\nDTEND:20261225T060000Z\nSUMMARY:会議\\, 第1"), "2026-12-25 00:00", "2026-12-26 00:00"), "12-25 14:00-15:00 会議, 第1", "UTCの予定を日本時間に");
+        Is(Cal(Ev("DTSTART;TZID=Asia/Tokyo:20261225T090000\nDURATION:PT90M\nSUMMARY:長い\n 名前"), "2026-12-25 00:00", "2026-12-26 00:00"), "12-25 09:00-10:30 長い名前", "地域つき、長さ、折り返し");
+        Is(Cal(Ev("DTSTART;TZID=\"Test/Plus9\":20261225T090000\nSUMMARY:A"), "2026-12-25 00:00", "2026-12-26 00:00"), "12-25 09:00-09:00 A", "知らない地域名はファイルの時差");
+        Is(Cal(Ev("DTSTART;VALUE=DATE:20261224\nDTEND;VALUE=DATE:20261227\nSUMMARY:連休"), "2026-12-26 00:00", "2026-12-27 00:00"), "12-24 連休", "終日: 続いている");
+        Is(Cal(Ev("DTSTART;VALUE=DATE:20261224\nDTEND;VALUE=DATE:20261225\nSUMMARY:昨日"), "2026-12-25 00:00", "2026-12-26 00:00"), "", "終日: 前日は出さない");
+        string weekly = "UID:x\nDTSTART;TZID=Asia/Tokyo:20260105T100000\nDTEND;TZID=Asia/Tokyo:20260105T110000\nSUMMARY:回診\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR";
+        Is(Cal(Ev(weekly), "2026-12-25 00:00", "2027-01-01 00:00"), "12-25 10:00-11:00 回診 | 12-28 10:00-11:00 回診 | 12-30 10:00-11:00 回診", "毎週 月水金");
+        Is(Cal(Ev(weekly + "\nEXDATE;TZID=Asia/Tokyo:20261228T100000") + "\n" + Ev("UID:x\nRECURRENCE-ID:20261230T010000Z\nDTSTART:20261230T060000Z\nDTEND:20261230T070000Z\nSUMMARY:回診(変更)"), "2026-12-25 00:00", "2027-01-01 00:00"),
+            "12-25 10:00-11:00 回診 | 12-30 15:00-16:00 回診(変更)", "くり返しの一部を削除・変更");
+        Is(Cal(Ev("UID:x\nDTSTART;TZID=Asia/Tokyo:20260105T100000\nSUMMARY:隔週\nRRULE:FREQ=WEEKLY;INTERVAL=2"), "2026-12-20 00:00", "2027-01-10 00:00"), "12-21 10:00-10:00 隔週 | 01-04 10:00-10:00 隔週", "隔週");
+        Is(Cal(Ev("DTSTART;TZID=Asia/Tokyo:20260109T180000\nSUMMARY:第2金\nRRULE:FREQ=MONTHLY;BYDAY=2FR"), "2026-12-01 00:00", "2027-01-31 00:00"), "12-11 18:00-18:00 第2金 | 01-08 18:00-18:00 第2金", "毎月第2金曜");
+        Is(Cal(Ev("DTSTART;TZID=Asia/Tokyo:20260130T180000\nSUMMARY:最終平日\nRRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1"), "2026-12-01 00:00", "2027-01-31 00:00"), "12-31 18:00-18:00 最終平日 | 01-29 18:00-18:00 最終平日", "毎月最後の平日");
+        Is(Cal(Ev("DTSTART;TZID=Asia/Tokyo:20260131T090000\nSUMMARY:31日\nRRULE:FREQ=MONTHLY"), "2026-11-01 00:00", "2027-01-31 23:00"), "12-31 09:00-09:00 31日 | 01-31 09:00-09:00 31日", "31日がない月は飛ばす");
+        Is(Cal(Ev("DTSTART;TZID=Asia/Tokyo:20260126T090000\nSUMMARY:最終月\nRRULE:FREQ=MONTHLY;BYDAY=-1MO"), "2026-12-01 00:00", "2027-01-01 00:00"), "12-28 09:00-09:00 最終月", "毎月最終月曜");
+        Is(Cal(Ev("DTSTART;VALUE=DATE:19600101\nSUMMARY:元日\nRRULE:FREQ=YEARLY"), "2026-12-25 00:00", "2027-01-03 00:00"), "01-01 元日", "毎年");
+        Is(Cal(Ev("DTSTART;TZID=Asia/Tokyo:20261223T090000\nSUMMARY:3回\nRRULE:FREQ=DAILY;COUNT=3"), "2026-12-24 00:00", "2027-01-03 00:00"), "12-24 09:00-09:00 3回 | 12-25 09:00-09:00 3回", "回数つき");
+        Is(Cal(Ev("DTSTART;TZID=Asia/Tokyo:20261223T090000\nSUMMARY:期限\nRRULE:FREQ=DAILY;UNTIL=20261225T000000Z"), "2026-12-24 00:00", "2027-01-03 00:00"), "12-24 09:00-09:00 期限 | 12-25 09:00-09:00 期限", "期限つき");
+        Is(Cal(Ev("DTSTART:20261225T050000Z\nSUMMARY:中止\nSTATUS:CANCELLED"), "2026-12-25 00:00", "2026-12-26 00:00"), "", "中止は出さない");
+        Is(Cal(Ev("DTSTART:20261225T050000Z\nSUMMARY:本体\nBEGIN:VALARM\nSUMMARY:通知\nEND:VALARM"), "2026-12-25 00:00", "2026-12-26 00:00"), "12-25 14:00-14:00 本体", "通知設定は読まない");
+        Is(Cal(Ev("DTSTART:こわれた\nSUMMARY:x") + "\n" + Ev("DTSTART:20261225T050000Z\nSUMMARY:読める"), "2026-12-25 00:00", "2026-12-26 00:00"), "12-25 14:00-14:00 読める", "壊れた予定だけ飛ばす");
+        Throws(delegate { ICal.Read("<!doctype html>", DateTime.Now, DateTime.Now); }, "カレンダーでないデータ");
+        Is(ICal.CheckUrl(" webcal://example.com/a.ics "), "https://example.com/a.ics", "webcal");
+        Throws(delegate { ICal.CheckUrl("https://calendar.google.com/calendar/u/0/r"); }, "画面のURLは断る");
+        Throws(delegate { ICal.CheckUrl("http://example.com/a.ics"); }, "http は断る");
+
+        // 更新情報と設定
+        string hash = new string('a', 64);
+        Is(Updater.Parse("{\"version\":\"1.2.3\",\"sha256\":\"" + hash + "\"}").Url, "https://github.com/hidetako/watch_app/releases/download/v1.2.3/WatchApp-Setup-1.2.3.exe", "更新のURL");
+        Throws(delegate { Updater.Parse("{\"version\":\"1.2.3/../x\",\"sha256\":\"" + hash + "\"}"); }, "不正な版");
+        Config c = new Config();
+        c.Alarms.Add(new AlarmItem { Label = "朝礼", Days = 62 });
+        c.Feeds.Add(new Feed { Name = "仕事", Secret = Feed.Lock("https://example.com/secret.ics") });
+        c.Save(); c.Size = 333; c.Save();
+        Is(Config.Load().Size + Config.Load().Alarms[0].Label + Config.Load().Feeds[0].Url(), "333朝礼https://example.com/secret.ics", "設定の保存");
+        string xml = Path.Combine(Config.Folder, "config.xml");
+        Is(File.ReadAllText(xml).Contains("secret.ics"), false, "URLをそのまま書かない");
+        File.WriteAllText(xml, "broken");
+        Is(Config.Load().Alarms.Count, 1, "壊れたら控えから戻す");
+        for (int i = 0; i < 4; i++) Is(Sound.Wave(i, 70).Length, 44 + 22050 * 4, "音 " + Sound.Names[i]);
+        Is(Faces.Analog.Length + "/" + Faces.Digital.Length, "15/15", "デザインの数");
+        Is(Faces.Analog.Select(f => f.Name).Concat(Faces.Digital.Select(f => f.Name)).Distinct().Count(), 30, "デザイン名の重複なし");
+    }
+
+    static void Online()
+    {
+        string t = ICal.Download(ICal.CheckUrl("https://calendar.google.com/calendar/ical/ja.japanese%23holiday%40group.v.calendar.google.com/public/basic.ics"));
+        List<CalEvent> e = ICal.Read(t, D("2027-01-01 00:00"), D("2027-01-02 00:00"));
+        Console.WriteLine(string.Join(", ", e.Select(x => x.Title)));
+        Is(e.Any(x => x.Title == "元日" && x.AllDay), true, "Googleの実際のカレンダー(日本の祝日)");
+    }
+
+    [DllImport("user32.dll")] static extern void mouse_event(int flags, int x, int y, int data, IntPtr extra);
+
+    static void Pump(int ms) { Stopwatch s = Stopwatch.StartNew(); while (s.ElapsedMilliseconds < ms) { Application.DoEvents(); Thread.Sleep(5); } }
+    static void Click(Point p) { Cursor.Position = p; Pump(250); mouse_event(2, 0, 0, 0, IntPtr.Zero); Pump(60); mouse_event(4, 0, 0, 0, IntPtr.Zero); Pump(350); }
+    static void Drag(Point a, Point b)
+    {
+        Cursor.Position = a; Pump(250); mouse_event(2, 0, 0, 0, IntPtr.Zero); Pump(60);
+        for (int i = 1; i <= 5; i++) { Cursor.Position = new Point(a.X + (b.X - a.X) * i / 5, a.Y + (b.Y - a.Y) * i / 5); Pump(40); }
+        mouse_event(4, 0, 0, 0, IntPtr.Zero); Pump(300);
+    }
+    static string dir;
+    static Bitmap Shot(string name, Rectangle r)
+    {
+        r.Intersect(Screen.PrimaryScreen.Bounds);
+        Bitmap b = new Bitmap(r.Width, r.Height);
+        using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.Location, Point.Empty, r.Size);
+        b.Save(Path.Combine(dir, name + ".png"));
+        return b;
+    }
+    static Form Find<T>() where T : Form { return Application.OpenForms.OfType<T>().FirstOrDefault(); }
+
+    static void Gui(string folder)
+    {
+        dir = folder;
+        Directory.CreateDirectory(dir);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        // 盤面の一覧(実際のWindowsの文字で確認する)
+        foreach (bool an in new[] { true, false })
+            for (int mode = 0; mode < 3; mode++)
+            {
+                int w = an ? 210 : 330, h = an ? 210 : 150;
+                using (Bitmap b = new Bitmap(w * 5, h * 3))
+                using (Graphics q = Graphics.FromImage(b))
+                {
+                    q.Clear(Color.FromArgb(110, 140, 150));
+                    for (int i = 0; i < 15; i++)
+                    {
+                        View v = new View { Mode = (Mode)mode, Now = D("2026-12-25 14:08").AddSeconds(36), Sign = "安藤病院", ShortDate = "12/25 金", Main = mode == 1 ? "1:04:32" : "14:08", Sec = mode == 1 ? "" : "36", Caption = mode == 0 ? "2026年12月25日(金)" : mode == 1 ? "タイマー" : "ストップウォッチ", Progress = .7 };
+                        using (Bitmap f = Faces.Get(an, i).Render(v, 1)) q.DrawImageUnscaled(f, i % 5 * w + 5, i / 5 * h + 5);
+                    }
+                    b.Save(Path.Combine(dir, "faces-" + (an ? "analog-" : "digital-") + mode + ".png"));
+                }
+            }
+
+        Config c = new Config { X = 300, Y = 120, AutoUpdate = false };
+        Form backdrop = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen.Bounds, BackColor = Color.FromArgb(120, 160, 190), ShowInTaskbar = false };
+        backdrop.Show();
+        Cursor.Position = new Point(5, 5);
+        Gadget g = new Gadget(c);
+        g.Show();
+        Pump(800);
+        Point center = new Point(c.X + 118, c.Y + 110);
+        using (Bitmap b = Shot("gadget", new Rectangle(c.X - 20, c.Y - 10, 320, 330)))
+        {
+            Is(b.GetPixel(22, 12).ToArgb(), backdrop.BackColor.ToArgb(), "盤面の外は透明");
+            Is(b.GetPixel(20 + 118 + 40, 10 + 110 + 20).GetBrightness() > .85, true, "盤面が見える");
+        }
+        Cursor.Position = center; Pump(400);
+        Shot("gadget-hover", new Rectangle(c.X - 20, c.Y - 10, 320, 330)).Dispose();
+        Click(g.Where("タイマー"));
+        Is(g.Mode, Mode.Timer, "ボタンでタイマーに切り替え");
+        c.TimerSeconds = 2;
+        Click(g.Where("開始"));
+        Is(g.Timer.Running, true, "タイマー開始");
+        Shot("timer", new Rectangle(c.X - 20, c.Y - 10, 320, 330)).Dispose();
+        Pump(2300);
+        Form alert = Find<AlertForm>();
+        Is(alert != null, true, "タイマー終了の知らせ");
+        if (alert != null) { Shot("alert", alert.Bounds).Dispose(); alert.Close(); }
+        Is(g.Timer.Running, false, "終わったら止まる");
+        Cursor.Position = center; Pump(300);
+        Click(g.Where("計測"));
+        Click(g.Where("開始")); Pump(600);
+        Click(g.Where("ラップ")); Pump(300);
+        Click(g.Where("ラップ"));
+        Click(g.Where("停止"));
+        Is(g.Laps.Count + " " + g.Watch.Running, "2 False", "ストップウォッチとラップ");
+        Is(g.Watch.Elapsed > TimeSpan.FromSeconds(1), true, "経過時間");
+        Shot("stopwatch", new Rectangle(c.X - 20, c.Y - 10, 320, 330)).Dispose();
+        Click(g.Where("リセット"));
+        Is(g.Laps.Count, 0, "リセット");
+        Click(g.Where("時計"));
+
+        Drag(center, new Point(center.X + 100, center.Y + 40));
+        Is(c.X + "," + c.Y, "400,160", "引いて動かす");
+        center.Offset(100, 40);
+        Cursor.Position = center; Pump(300);
+        int old = c.Size;
+        Point corner = new Point(c.X + 118 + 110 - 6, c.Y + 220 - 6);
+        Drag(corner, new Point(corner.X + 60, corner.Y + 60));
+        Is(c.Size - old, 60, "角を引いて大きさを変える");
+        // 画面の下の端でもボタンを押せる
+        c.Y = 5000; g.Open(); Pump(300);
+        Rectangle work = Screen.PrimaryScreen.WorkingArea;
+        Is(c.Y + c.Size, work.Bottom, "画面の外に出さない");
+        Cursor.Position = new Point(c.X + c.Size / 2, c.Y + 60); Pump(400);
+        Is(work.Contains(g.Where("設定")), true, "下の端ではボタンを盤面に重ねる");
+        Click(g.Where("設定"));
+        Form set = Find<SettingsForm>();
+        Is(set != null, true, "設定が開く");
+
+        // アラーム
+        DateTime now = DateTime.Now;
+        g.CheckAlarms(now);
+        c.Alarms.Add(new AlarmItem { Hour = 7, Minute = 0, Days = 62, Label = "起床" });
+        c.Alarms.Add(new AlarmItem { Label = "薬の確認", At = now.AddMinutes(1), Hour = now.AddMinutes(1).Hour, Minute = now.AddMinutes(1).Minute, Sound = 1 });
+        c.Alarms.RemoveAll(x => x.Days != 0 && x.Next(now) < now.AddHours(1));
+        g.CheckAlarms(now.AddSeconds(59)); Is(Find<AlertForm>() == null, true, "時刻の前は鳴らない");
+        g.CheckAlarms(now.AddSeconds(61)); Is(Find<AlertForm>() != null, true, "時刻に鳴る");
+        Is(c.Alarms.Last().Enabled, false, "1回だけのアラームは切れる");
+        if (Find<AlertForm>() != null) Find<AlertForm>().Close();
+        Is(Find<AlertForm>() == null, true, "止める");
+
+        // 予定
+        c.Feeds.Add(new Feed { Name = "仕事(例)", Secret = Feed.Lock("https://example.invalid/a.ics") });
+        c.CalendarNotify = -1;
+        g.ReadCalendar();
+        for (int i = 0; i < 100 && g.CalendarStatus.Length == 0; i++) Pump(200);
+        Is(g.CalendarStatus.Contains("接続できません") && !g.CalendarStatus.Contains("example.invalid"), true, "つながらないときの表示にURLを出さない");
+        DateTime day = DateTime.Today.AddDays(1);
+        g.Schedule = new List<CalEvent> { new CalEvent { Title = "朝の会議(例)", Start = day.AddHours(8.5), End = day.AddHours(9), Place = "会議室" }, new CalEvent { Title = "外来(例)", Start = day.AddHours(9), End = day.AddHours(12) }, new CalEvent { Title = "院内研修(例)", Start = day.AddDays(1), End = day.AddDays(2), AllDay = true } };
+        g.CalendarRead = DateTime.Now; g.CalendarStatus = "";
+        c.X = 60; c.Y = 60; c.Size = 220;
+        g.Open(); Pump(300);
+        Shot("calendar", new Rectangle(c.X - 20, c.Y - 10, 320, 370)).Dispose();
+        c.CalendarNotify = 10;
+        g.CheckAlarms(day.AddHours(8.5).AddMinutes(-9));
+        Is(Find<AlertForm>() != null, true, "予定の10分前に知らせる");
+        if (Find<AlertForm>() != null) { Pump(200); Shot("alert-calendar", Find<AlertForm>().Bounds).Dispose(); Find<AlertForm>().Close(); }
+        g.CheckAlarms(day.AddHours(8.5).AddMinutes(-8));
+        Is(Find<AlertForm>() == null, true, "同じ予定は1回だけ知らせる");
+
+        for (int d = 0; d < 15; d += 4) { g.Pick(false, d); g.Apply(); Cursor.Position = new Point(5, 5); Pump(300); Shot("digital-" + d, new Rectangle(c.X - 20, c.Y - 10, 420, 320)).Dispose(); }
+        ((SettingsForm)set).FillAlarms();
+        ((SettingsForm)set).ShowCalendarStatus();
+        for (int i = 0; i < 5; i++) { g.OpenSettings(i); Pump(400); Shot("settings-" + i, set.Bounds).Dispose(); }
+        foreach (Form f in new Form[] { new TimerForm(c), new AlarmForm(c.Alarms.Last(), c), new FeedForm() }) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(500, 100); f.Show(); f.Activate(); Pump(300); Shot(f.GetType().Name, f.Bounds).Dispose(); f.Close(); }
+
+        // 描画の重さと、描画部品の解放もれ
+        c.Analog = true;
+        Process me = Process.GetCurrentProcess();
+        Stopwatch sw = Stopwatch.StartNew();
+        for (int i = 0; i < 100; i++) { c.AnalogFace = i % 15; c.Size = 200 + i % 7 * 10; g.Resize2(c.Size); }
+        Console.WriteLine("draw " + sw.ElapsedMilliseconds / 100.0 + " ms");
+        int before = Gdi(me);
+        for (int i = 0; i < 200; i++) { c.AnalogFace = i % 15; g.Resize2(200 + i % 7 * 10); }
+        Is(Gdi(me) - before < 20, true, "描画部品がたまらない");
+        g.Quit();
+        Pump(200);
+        Is(Config.Load().Alarms.Count > 0, true, "終了時に保存");
+        backdrop.Close();
+    }
+    [DllImport("user32.dll")] static extern int GetGuiResources(IntPtr p, int kind);
+    static int Gdi(Process p) { return GetGuiResources(p.Handle, 0); }
+}
