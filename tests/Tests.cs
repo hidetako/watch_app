@@ -142,6 +142,21 @@ public static class Tests
     {
         dir = folder;
         Directory.CreateDirectory(dir);
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+        Thread main = Thread.CurrentThread;
+        // 止まったら、画面と止まった場所を残して終わる
+        new Thread(delegate()
+        {
+            Thread.Sleep(120000);
+            Console.WriteLine("FAIL 時間切れ");
+            Shot("timeout", Screen.PrimaryScreen.Bounds).Dispose();
+#pragma warning disable 618
+            main.Suspend();
+            Console.WriteLine(new StackTrace(main, false));
+#pragma warning restore 618
+            Console.Out.Flush();
+            Process.GetCurrentProcess().Kill();
+        }) { IsBackground = true }.Start();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         // 盤面の一覧(実際のWindowsの文字で確認する)
