@@ -585,6 +585,7 @@ public class Gadget : Form
             int right = Cfg.X + canvas.Width + 12, left = Cfg.X - settings.Width - 12, x = left >= w.Left ? left : right + settings.Width <= w.Right ? right : w.Left + (w.Width - settings.Width) / 2;
             settings.Location = new Point(x, w.Top + Math.Max(0, (w.Height - settings.Height) / 3));
         }
+        settings.TopMost = Cfg.TopMost; // 画面が狭くて重なるときも、設定を時計より手前に出す
         settings.Tab(tab);
         settings.Show();
         settings.Activate();

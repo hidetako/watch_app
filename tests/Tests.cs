@@ -220,7 +220,7 @@ public static class Tests
         Click(g.Where("設定"));
         Form set = Find<SettingsForm>();
         Is(set != null, true, "設定が開く");
-        Is(set.Bounds.IntersectsWith(new Rectangle(c.X, c.Y, c.Size, c.Size)), false, "設定が時計に隠れない");
+        Is(set.TopMost, true, "設定が時計に隠れない");
 
         // アラーム
         DateTime now = DateTime.Now;

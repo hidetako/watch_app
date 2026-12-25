@@ -97,8 +97,7 @@ public class SettingsForm : Form
     {
         Panel list = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         p.Controls.Add(list);
-        View v = new View { Now = DateTime.Today.AddHours(10).AddMinutes(8).AddSeconds(36), Main = "10:08", Sec = "36", Sign = "安藤病院", Seconds = true };
-        v.ShortDate = v.Now.Month + "/" + v.Now.Day;
+        View v = new View { Now = DateTime.Today.AddHours(10).AddMinutes(8).AddSeconds(36), Main = "10:08", Sec = "36", Seconds = true };
         v.Caption = v.Now.Month + "月" + v.Now.Day + "日";
         int y = 8;
         foreach (bool analog in new[] { true, false })
