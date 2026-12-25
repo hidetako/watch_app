@@ -106,7 +106,13 @@ public static class Tests
         Is(File.ReadAllText(xml).Contains("secret.ics"), false, "URLをそのまま書かない");
         File.WriteAllText(xml, "broken");
         Is(Config.Load().Alarms.Count, 1, "壊れたら控えから戻す");
-        for (int i = 0; i < 4; i++) Is(Sound.Wave(i, 70).Length, 44 + 22050 * 4, "音 " + Sound.Names[i]);
+        for (int i = 0; i < Sound.Names.Length; i++)
+        {
+            byte[] w1 = Sound.Wave(i, 100);
+            double peak = 0; int clip = 0;
+            for (int k = 44; k + 1 < w1.Length; k += 2) { int x = Math.Abs((int)BitConverter.ToInt16(w1, k)); peak = Math.Max(peak, x); if (x >= 31990) clip++; }
+            Is(BitConverter.ToInt32(w1, 40) == w1.Length - 44 && peak > 9000 && clip < 20, true, "音 " + Sound.Names[i] + " " + (w1.Length - 44) / 44100.0 + "秒 最大" + peak);
+        }
         Is(Draw.KanjiText("2026年12月25日 10月20日 1月9日"), "二〇二六年十二月二十五日 十月二十日 一月九日", "漢数字の日付");
         // 数字の動き
         Motion mo = new Motion();

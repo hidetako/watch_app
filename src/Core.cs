@@ -145,14 +145,38 @@ public static class Startup
 // アラーム音はその場で合成する(音のファイルを持たない)
 public static class Sound
 {
-    public static readonly string[] Names = { "電子音", "ベル", "チャイム", "やさしい音" };
+    public static readonly string[] Names = { "電子音", "ベル", "チャイム", "やさしい音", "学校のチャイム" };
     static SoundPlayer player;
 
     static double Tone(double t, double freq, double decay) { return t < 0 ? 0 : Math.Sin(2 * Math.PI * freq * t) * Math.Exp(-t * decay) * Math.Min(1, t * 400); }
 
+    static double[] schoolNotes;
+
+    // 学校の「キンコンカンコン」。もとは18世紀の英国の鐘の旋律(ウェストミンスターの鐘)
+    static double[] School(int rate)
+    {
+        if (schoolNotes != null) return schoolNotes;
+        const double C = 261.63, F = 349.23, G = 392, A = 440, beat = .68, rest = .75, ring = 3;
+        double[] tune = { F, A, G, C, F, G, A, F, A, F, G, C, C, G, A, F };
+        double[] v = new double[(int)(rate * (16 * beat + 3 * rest + ring + .6))];
+        for (int k = 0; k < 16; k++)
+        {
+            int from = (int)(rate * (k * beat + k / 4 * rest));
+            // 鐘は倍音が濁り、高い音ほど早く消える
+            for (int i = 0; i < rate * ring && from + i < v.Length; i++)
+            {
+                double t = (double)i / rate, f = tune[k], end = Math.Min(1, (ring - t) / .2);
+                v[from + i] += end * (.34 * Tone(t, f, 1.5) + .2 * Tone(t, f * 2, 2.1) + .1 * Tone(t, f * 3.01, 3.4) + .06 * Tone(t, f * 4.17, 5.5) + .05 * Tone(t, f * .5, 1.8));
+            }
+        }
+        return schoolNotes = v;
+    }
+
     public static byte[] Wave(int kind, int volume)
     {
-        const int rate = 22050, n = rate * 2;
+        const int rate = 22050;
+        double[] school = kind == 4 ? School(rate) : null;
+        int n = school != null ? school.Length : rate * 2;
         MemoryStream m = new MemoryStream();
         BinaryWriter w = new BinaryWriter(m);
         w.Write(Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + n * 2); w.Write(Encoding.ASCII.GetBytes("WAVEfmt ")); w.Write(16); w.Write((short)1); w.Write((short)1);
@@ -164,7 +188,8 @@ public static class Sound
             else if (kind == 2) v = .8 * Tone(t, 659.3, 2.4) + .8 * Tone(t - .55, 523.3, 2.4);
             else if (kind == 3) { double[] f = { 523.3, 659.3, 784, 1046.5 }; for (int k = 0; k < 4; k++) v += .45 * Tone(t - k * .22, f[k], 2.2); }
             else { double p = t % 1; if (p < .44 && p % .11 < .06) v = .8 * Math.Sin(2 * Math.PI * 2000 * t); }
-            if (t > 1.95) v *= (2 - t) / .05; // 繰り返しの継ぎ目の雑音を防ぐ
+            if (school != null) v = school[i];
+            else if (t > 1.95) v *= (2 - t) / .05; // 繰り返しの継ぎ目の雑音を防ぐ
             w.Write((short)(Math.Max(-1, Math.Min(1, v)) * 32000 * volume / 100 * volume / 100));
         }
         return m.ToArray();
