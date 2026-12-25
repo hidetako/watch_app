@@ -91,7 +91,7 @@ public class Gadget : Form
             Rectangle w = Screen.PrimaryScreen.WorkingArea;
             Cfg.Size = (int)(Cfg.Size * Dpi);
             Size z = Measure();
-            Cfg.X = w.Right - z.Width - 24;
+            Cfg.X = w.Right - (z.Width + FaceSize.Width) / 2 - 24;
             Cfg.Y = w.Top + 24;
             unsaved = true;
         }
@@ -184,22 +184,40 @@ public class Gadget : Form
         return new Size((int)Math.Ceiling(Math.Max(f.Width * K, 236 * U)), (int)Math.Ceiling(h + 32 * U));
     }
 
+    Size FaceSize { get { return new Size((int)Math.Ceiling(Face.Unit.Width * K), (int)Math.Ceiling(Face.Unit.Height * K)); } }
+
+    // Cfg.X と Cfg.Y は盤面の左上。盤面の全体が必ず画面内に収まるようにする
     void KeepOnScreen()
     {
-        Size z = Measure();
-        Size face = new Size((int)Math.Max(Face.Unit.Width * K, 236 * U), (int)(Face.Unit.Height * K));
-        Rectangle w = Screen.FromRectangle(new Rectangle(Cfg.X, Cfg.Y, z.Width, face.Height)).WorkingArea;
-        // 盤面が必ず画面内に残るようにする。下に出るボタンは、はみ出すときは盤面に重ねる
-        Cfg.X = Math.Max(w.Left - face.Width / 2, Math.Min(w.Right - face.Width / 2, Cfg.X));
-        Cfg.Y = Math.Max(w.Top, Math.Min(w.Bottom - face.Height, Cfg.Y));
-        Location = new Point(Cfg.X, Cfg.Y);
-        dirty = true;
+        Rectangle w = Screen.FromRectangle(new Rectangle(new Point(Cfg.X, Cfg.Y), FaceSize)).WorkingArea;
+        SizeF unit = Face.Unit;
+        Cfg.Size = Math.Max(Config.MinSize, Math.Min(Cfg.Size, (int)(200 * Math.Min(w.Width / unit.Width, w.Height / unit.Height))));
+        Size f = FaceSize;
+        Cfg.X = Math.Max(w.Left, Math.Min(w.Right - f.Width, Cfg.X));
+        Cfg.Y = Math.Max(w.Top, Math.Min(w.Bottom - f.Height, Cfg.Y));
+        Arrange(Measure());
+        Location = origin;
+        dirty = unsaved = true;
+    }
+
+    Point origin;       // ウィンドウの左上
+    bool above;         // 下に余裕がないので、ボタンや予定を盤面の上に出している
+
+    // ボタンや予定は盤面より幅が広いことがある。画面の端では、盤面はそのままで、ボタンや予定だけを内側に寄せる
+    void Arrange(Size z)
+    {
+        Size f = FaceSize;
+        Rectangle w = Screen.FromRectangle(new Rectangle(new Point(Cfg.X, Cfg.Y), f)).WorkingArea;
+        int x = Math.Max(w.Left, Math.Min(w.Right - z.Width, Cfg.X - (z.Width - f.Width) / 2));
+        x = Math.Min(Cfg.X, Math.Max(Cfg.X + f.Width - z.Width, x)); // 引いている途中でも盤面が欠けないように
+        above = Cfg.Y + z.Height > w.Bottom && Cfg.Y + f.Height - z.Height >= w.Top;
+        origin = new Point(x, above ? Cfg.Y + f.Height - z.Height : Cfg.Y);
     }
 
     public void Resize2(int size)
     {
         Cfg.Size = Math.Max(Config.MinSize, Math.Min(Config.MaxSize, size));
-        dirty = unsaved = true;
+        KeepOnScreen();
         Compose(DateTime.Now);
     }
 
@@ -219,7 +237,7 @@ public class Gadget : Form
         if (Cfg.AutoUpdate && now >= nextUpdate && !checking) CheckUpdate(false);
 
         Point c = Cursor.Position;
-        c.Offset(-Cfg.X, -Cfg.Y);
+        c.Offset(-origin.X, -origin.Y);
         bool over = Visible && canvas != null && (hover ? new Rectangle(Point.Empty, canvas.Size).Contains(c) : faceArea.Contains(c));
         if (over != hover) { hover = over; dirty = true; }
         Stopwatch cost = Stopwatch.StartNew();
@@ -331,12 +349,13 @@ public class Gadget : Form
         if (!dirty && key == frameKey) return;
         Size z = Measure();
         MakeCanvas(z);
+        Arrange(z);
         using (Graphics g = Graphics.FromImage(canvas))
         {
             g.Clear(Color.Transparent);
             DrawAll(g, v, lines, z);
         }
-        Native.Pt pos = new Native.Pt { X = Cfg.X, Y = Cfg.Y }, size = new Native.Pt { X = z.Width, Y = z.Height }, from = new Native.Pt();
+        Native.Pt pos = new Native.Pt { X = origin.X, Y = origin.Y }, size = new Native.Pt { X = z.Width, Y = z.Height }, from = new Native.Pt();
         Native.Blend b = new Native.Blend { Alpha = (byte)(255 * Cfg.Opacity / 100), Format = 1 };
         if (!Native.UpdateLayeredWindow(Handle, IntPtr.Zero, ref pos, ref size, dc, ref from, 0, ref b, 2)) return; // 画面ロック中などは次の回に描く
         frameKey = key;
@@ -347,26 +366,28 @@ public class Gadget : Form
     {
         Face face = Face;
         Face.Quality(g);
-        float w = face.Unit.Width * K, h = face.Unit.Height * K, x = (z.Width - w) / 2, u = U;
-        faceArea = new RectangleF(x, 0, w, h);
+        float w = FaceSize.Width, h = FaceSize.Height, x = Cfg.X - origin.X, top = Cfg.Y - origin.Y, u = U;
+        faceArea = new RectangleF(x, top, w, h);
         // 動かない部分は描いたものを使い回す
         string key = face.Name + Cfg.Analog + Cfg.Size + Mode + v.Now.Hour;
         if (key != backKey)
         {
             if (back != null) back.Dispose();
-            back = new Bitmap((int)Math.Ceiling(w), (int)Math.Ceiling(h), PixelFormat.Format32bppPArgb);
+            back = new Bitmap((int)w, (int)h, PixelFormat.Format32bppPArgb);
             using (Graphics b = Graphics.FromImage(back)) { Face.Quality(b); b.ScaleTransform(K, K); face.Back(b, v); }
             backKey = key;
         }
-        g.DrawImageUnscaled(back, (int)x, 0);
+        g.DrawImageUnscaled(back, (int)x, (int)top);
         GraphicsState st = g.Save();
-        g.TranslateTransform((int)x, 0);
+        g.TranslateTransform(x, top);
         g.ScaleTransform(K, K);
         face.Front(g, v);
         g.Restore(st);
 
         hits.Clear();
-        float y = h + 4 * u, full = Math.Min(z.Width, Math.Max(w, 236 * u)), left = (z.Width - full) / 2;
+        float full = z.Width, left = 0, list = lines.Count > 0 ? (lines.Count * 20 + 14) * u : 0;
+        // 上から順に、下に出すとき: 盤面、操作、予定、切り替え。上に出すとき: 切り替え、予定、操作、盤面
+        float y = above ? 32 * u + list : top + h + 4 * u;
         if (Mode == Mode.Timer)
         {
             Buttons(g, new RectangleF(left, y, full, 28 * u), -1,
@@ -381,6 +402,7 @@ public class Gadget : Form
                 Watch.Running ? new Hit { Text = "ラップ", Act = delegate { Laps.Add(Watch.Elapsed); } } : new Hit { Text = "リセット", Act = delegate { Watch.Reset(); Laps.Clear(); } });
             y += 32 * u;
         }
+        if (above) y = 32 * u;
         if (lines.Count > 0)
         {
             RectangleF r = new RectangleF(left, y, full, (lines.Count * 20 + 10) * u);
@@ -388,23 +410,24 @@ public class Gadget : Form
             using (StringFormat f = new StringFormat(StringFormat.GenericTypographic) { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
             using (Brush b = Draw.B(0xf2f4f7))
                 for (int i = 0; i < lines.Count; i++) g.DrawString(lines[i], Draw.F(Draw.Jp, 12.5f * u), b, new RectangleF(r.X + 10 * u, r.Y + (5 + i * 20) * u, r.Width - 20 * u, 20 * u), f);
-            y += (lines.Count * 20 + 14) * u;
         }
+        y += list;
         grip = RectangleF.Empty;
         if (!hover) return;
 
         // カーソルを乗せている間だけ出す操作ボタン
-        Rectangle work = Screen.FromPoint(new Point(Cfg.X + z.Width / 2, Cfg.Y + (int)h / 2)).WorkingArea;
-        float bar = Math.Max(0, Math.Min(y, work.Bottom - Cfg.Y - 28 * u));
+        Rectangle work = Screen.FromPoint(new Point(Cfg.X + (int)w / 2, Cfg.Y + (int)h / 2)).WorkingArea;
+        float bar = above ? 0 : Math.Max(0, Math.Min(y, work.Bottom - origin.Y - 28 * u));
         // 盤面からボタンへ移る途中でカーソルが外れないように、ごく薄く塗っておく
-        using (Brush b = new SolidBrush(Color.FromArgb(1, 0, 0, 0))) g.FillRectangle(b, left, h * .8f, full, bar + 28 * u - h * .8f);
+        float from = above ? 0 : top + h * .8f, to = above ? top + h * .2f : bar + 28 * u;
+        using (Brush b = new SolidBrush(Color.FromArgb(1, 0, 0, 0))) g.FillRectangle(b, left, from, full, to - from);
         Buttons(g, new RectangleF(left, bar, full, 28 * u), (int)Mode,
             new Hit { Text = "時計", Act = delegate { Mode = Mode.Clock; } }, new Hit { Text = "タイマー", Act = delegate { Mode = Mode.Timer; } },
             new Hit { Text = "計測", Act = delegate { Mode = Mode.Stopwatch; } }, new Hit { Text = "アラーム", Act = delegate { OpenSettings(2); } }, new Hit { Text = "設定", Act = delegate { OpenSettings(0); } });
         if (!Cfg.Locked)
         {
             float s = 18 * u;
-            grip = new RectangleF(x + w - s, h - s, s, s);
+            grip = new RectangleF(x + w - s, top + h - s, s, s);
             Draw.Box(g, Draw.B(0x1b1f26, 215), grip, 4 * u);
             using (Pen p = new Pen(Color.White, 1.5f * u))
                 foreach (float d in new[] { 4f, 8f, 12f }) g.DrawLine(p, grip.Right - d * u - 1 * u, grip.Bottom - 3.5f * u, grip.Right - 3.5f * u, grip.Bottom - d * u - 1 * u);
@@ -438,6 +461,7 @@ public class Gadget : Form
         Tick(DateTime.Now);
         return true;
     }
+    public Rectangle Area(string text) { RectangleF r = hits.Last(x => x.Text == text).Area; return RectangleToScreen(Rectangle.Round(r)); }
     public Point Where(string text) { RectangleF r = hits.Last(x => x.Text == text).Area; return PointToScreen(new Point((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2))); }
     public void Hover(bool on) { hover = on; dirty = true; }
 
@@ -588,8 +612,8 @@ public class Gadget : Form
         if (!settings.Visible)
         {
             // 時計に隠れないよう、空いている側に開く
-            Rectangle w = Screen.FromPoint(new Point(Cfg.X + canvas.Width / 2, Cfg.Y + 20)).WorkingArea;
-            int right = Cfg.X + canvas.Width + 12, left = Cfg.X - settings.Width - 12, x = left >= w.Left ? left : right + settings.Width <= w.Right ? right : w.Left + (w.Width - settings.Width) / 2;
+            Rectangle w = Screen.FromPoint(new Point(Cfg.X + FaceSize.Width / 2, Cfg.Y + 20)).WorkingArea;
+            int right = origin.X + canvas.Width + 12, left = origin.X - settings.Width - 12, x = left >= w.Left ? left : right + settings.Width <= w.Right ? right : w.Left + (w.Width - settings.Width) / 2;
             settings.Location = new Point(x, w.Top + Math.Max(0, (w.Height - settings.Height) / 3));
         }
         settings.TopMost = Cfg.TopMost; // 画面が狭くて重なるときも、設定を時計より手前に出す

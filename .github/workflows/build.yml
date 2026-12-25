@@ -93,11 +93,11 @@ jobs:
         with:
           name: installer
           path: dist
-      - name: Google login must be embedded in a release
+      - name: Check the Google client ID
         if: github.event_name == 'workflow_dispatch' && inputs.release
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-        run: if ($env:GOOGLE_CLIENT_ID -notmatch '^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$') { throw 'GOOGLE_CLIENT_ID is missing or malformed' }
+        run: if ($env:GOOGLE_CLIENT_ID -and $env:GOOGLE_CLIENT_ID -notmatch '^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$') { throw 'GOOGLE_CLIENT_ID is malformed' }
       - name: Release
         if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main'
         env:

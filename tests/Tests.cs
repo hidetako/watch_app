@@ -283,12 +283,12 @@ public static class Tests
         Gadget g = new Gadget(c);
         g.Show();
         Pump(800);
-        Point center = new Point(c.X + 118, c.Y + 110);
+        Point center = new Point(c.X + 110, c.Y + 110);
         using (Bitmap b = Shot("gadget", new Rectangle(c.X - 20, c.Y - 10, 320, 330)))
         {
-            Is(b.GetPixel(22, 12).ToArgb(), backdrop.BackColor.ToArgb(), "盤面の外は透明");
+            Is(b.GetPixel(21, 11).ToArgb(), backdrop.BackColor.ToArgb(), "盤面の外は透明");
             // 時刻によっては針が重なるので、離れた4か所のうち2か所以上で確かめる
-            Is(new[] { new Point(40, 20), new Point(-40, 20), new Point(40, -20), new Point(-40, -20) }.Count(o => b.GetPixel(20 + 118 + o.X, 10 + 110 + o.Y).GetBrightness() > .85) >= 2, true, "盤面が見える");
+            Is(new[] { new Point(40, 20), new Point(-40, 20), new Point(40, -20), new Point(-40, -20) }.Count(o => b.GetPixel(20 + 110 + o.X, 10 + 110 + o.Y).GetBrightness() > .85) >= 2, true, "盤面が見える");
         }
         Cursor.Position = center; Pump(400);
         Shot("gadget-hover", new Rectangle(c.X - 20, c.Y - 10, 320, 330)).Dispose();
@@ -324,7 +324,7 @@ public static class Tests
         center.Offset(100, 40);
         Cursor.Position = center; Pump(300);
         int old = c.Size;
-        Point corner = new Point(c.X + 118 + 110 - 6, c.Y + 220 - 6);
+        Point corner = new Point(c.X + 220 - 6, c.Y + 220 - 6);
         Drag(corner, new Point(corner.X + 60, corner.Y + 60));
         Is(c.Size - old, 60, "角を引いて大きさを変える");
         Pump(300);
@@ -343,7 +343,28 @@ public static class Tests
         Rectangle work = Screen.PrimaryScreen.WorkingArea;
         Is(c.Y + c.Size, work.Bottom, "画面の外に出さない");
         Cursor.Position = new Point(c.X + c.Size / 2, c.Y + 60); Pump(400);
-        Is(work.Contains(g.Where("設定")), true, "下の端ではボタンを盤面に重ねる");
+        Is(work.Contains(g.Where("設定")), true, "下の端でもボタンが画面内");
+        // 四隅に置いた小さな時計で、ボタンがすべて画面内に出る。大きくしてもはみ出さない
+        foreach (bool analog in new[] { true, false })
+            foreach (Point corner0 in new[] { new Point(-900, -900), new Point(9000, -900), new Point(-900, 9000), new Point(9000, 9000) })
+            {
+                c.Analog = analog; c.Size = 100; c.X = corner0.X; c.Y = corner0.Y;
+                g.Open(); Pump(150);
+                SizeF unit = Faces.Get(analog, 0).Unit;
+                Func<Rectangle> face = () => new Rectangle(c.X, c.Y, (int)(unit.Width * c.Size / 200), (int)(unit.Height * c.Size / 200));
+                string name = (analog ? "アナログ " : "デジタル ") + (corner0.X < 0 ? "左" : "右") + (corner0.Y < 0 ? "上" : "下");
+                Is(face().X == work.X || face().Right >= work.Right - 1, true, name + ": 盤面を端まで寄せられる");
+                Cursor.Position = new Point(face().X + face().Width / 2, face().Y + face().Height / 2); Pump(350);
+                Is(new[] { "時計", "タイマー", "計測", "アラーム", "設定" }.All(n => work.Contains(g.Area(n))), true, name + ": ボタンがすべて画面内");
+                if (analog) { Rectangle z = new Rectangle(corner0.X < 0 ? 0 : work.Right - 320, corner0.Y < 0 ? 0 : work.Bottom - 260, 320, 260); Shot("corner-" + (corner0.X < 0 ? "L" : "R") + (corner0.Y < 0 ? "T" : "B"), z).Dispose(); }
+                g.Resize2(400); Pump(100);
+                Is(work.Contains(face()), true, name + ": 大きくしてもはみ出さない");
+                g.Resize2(5000); Pump(100);
+                Is(work.Contains(face()), true, name + ": 画面より大きくならない");
+                Cursor.Position = new Point(work.Width / 2, work.Height / 2);
+            }
+        c.Analog = true; c.Size = 220; c.X = 5000; c.Y = 5000; g.Open(); Pump(300);
+        Cursor.Position = new Point(c.X + 110, c.Y + 60); Pump(400);
         Click(g.Where("設定"));
         Form set = Find<SettingsForm>();
         Is(set != null, true, "設定が開く");
