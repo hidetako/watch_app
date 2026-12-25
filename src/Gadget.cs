@@ -222,8 +222,11 @@ public class Gadget : Form
         c.Offset(-Cfg.X, -Cfg.Y);
         bool over = Visible && canvas != null && (hover ? new Rectangle(Point.Empty, canvas.Size).Contains(c) : faceArea.Contains(c));
         if (over != hover) { hover = over; dirty = true; }
-        tick.Interval = Mode == Mode.Stopwatch && Watch.Running ? 40 : 100;
+        Stopwatch cost = Stopwatch.StartNew();
         if (Visible) Compose(now);
+        // 1秒で回る針をなめらかに動かす。大きな時計で描画が重いときは、PCの負担を抑えるため間隔を空ける
+        int wait = Mode == Mode.Stopwatch && Watch.Running ? Math.Max(Cfg.Analog ? 15 : 40, Math.Min(100, (int)cost.ElapsedMilliseconds * 3)) : 100;
+        if (Math.Abs(tick.Interval - wait) > 5) tick.Interval = wait;
     }
 
     TimeSpan Rest() { return TimeSpan.FromSeconds(Cfg.TimerSeconds) - Timer.Elapsed; }
@@ -264,6 +267,7 @@ public class Gadget : Form
             v.Sec = (t.Milliseconds / 10).ToString("00");
             v.Caption = "ストップウォッチ";
             v.Progress = t.TotalSeconds % 60 / 60;
+            v.Spin = t.TotalSeconds % 1;
         }
         return v;
     }

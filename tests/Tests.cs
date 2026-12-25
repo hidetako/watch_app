@@ -216,6 +216,9 @@ public static class Tests
         Click(g.Where("ラップ")); Pump(300);
         Click(g.Where("ラップ"));
         Click(g.Where("停止"));
+        TimeSpan e1 = g.Watch.Elapsed;
+        View sv = g.Current(DateTime.Now);
+        Is(Math.Abs(sv.Spin - e1.TotalSeconds % 1) < .001, true, "1秒で回る針の位置");
         Is(g.Laps.Count + " " + g.Watch.Running, "2 False", "ストップウォッチとラップ");
         Is(g.Watch.Elapsed > TimeSpan.FromSeconds(1), true, "経過時間");
         Shot("stopwatch", new Rectangle(c.X - 20, c.Y - 10, 320, 330)).Dispose();

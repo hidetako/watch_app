@@ -15,6 +15,7 @@ public class View
     public DateTime Now;
     public string Main = "", Sec = "", Caption = "", ShortDate = "";
     public double Progress = -1;   // 0～1。負なら出さない
+    public double Spin;            // ストップウォッチの1秒未満(0～1)。1秒で1周する針に使う
     public bool Seconds = true;
     public bool Running;
 }
@@ -333,7 +334,7 @@ public class AnalogFace : Face
             double s = v.Now.Second, m = v.Now.Minute + (v.Seconds ? s / 60 : 0), h = v.Now.Hour % 12 + m / 60;
             DrawHand(g, h * 30, 48, 8.5f);
             DrawHand(g, m * 6, 73, 6.5f);
-            if (v.Seconds) Second(g, s * 6, 0, 80);
+            if (v.Seconds) Second(g, s * 6, 0, 80, 1.5f, Accent);
             Draw.Disc(g, Draw.B(v.Seconds ? Accent : Hand), 4.2);
             Draw.Disc(g, Draw.B(Center), 1.4);
         }
@@ -342,7 +343,12 @@ public class AnalogFace : Face
             // タイマーとストップウォッチは、盤面の内側に残りや経過を環で示す
             if (ExtraAlways) Extra(g, v);
             double k = Math.Max(0, Math.Min(1, v.Progress));
-            if (v.Mode == Mode.Stopwatch) Second(g, k * 360, RingR + 6, 84);
+            if (v.Mode == Mode.Stopwatch)
+            {
+                // 太い針は1分で1周、細い針は1秒で1周する
+                Second(g, k * 360, RingR + 6, 80, 3.6f, Accent);
+                Second(g, v.Spin * 360, RingR + 6, 90, 2.4f, Hand);
+            }
             g.ScaleTransform(RingR / 54, RingR / 54);
             Draw.Disc(g, Draw.B(Center), 58);
             Draw.Ring(g, Draw.C(Accent, 50), 6, 54);
@@ -372,14 +378,14 @@ public class AnalogFace : Face
         return Math.Abs(a.GetBrightness() - b.GetBrightness()) > .4 ? ink : b.GetBrightness() > .5 ? 0x202020 : 0xf2f2f2;
     }
 
-    void Second(Graphics g, double deg, float from, float len)
+    void Second(Graphics g, double deg, float from, float len, float width, int color)
     {
         GraphicsState st = g.Save();
         g.RotateTransform((float)deg);
         using (GraphicsPath p = new GraphicsPath())
         {
             p.AddLine(0, from == 0 ? 18 : -from, 0, -len);
-            using (Pen n = new Pen(Draw.C(Accent), from == 0 ? 1.5f : 3) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawPath(n, p);
+            using (Pen n = new Pen(Draw.C(color), width) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawPath(n, p);
         }
         g.Restore(st);
     }
