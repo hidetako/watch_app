@@ -123,7 +123,7 @@ public static class Tests
     static void Serve(HttpListenerContext c)
     {
         string body = new StreamReader(c.Request.InputStream).ReadToEnd(), path = c.Request.Url.AbsolutePath, q = c.Request.Url.Query, r = "{}";
-        lock (seen) seen.Add(path + q + " " + body);
+        lock (seen) seen.Add(c.Request.RawUrl + " " + body);
         bool auth = c.Request.Headers["Authorization"] == "Bearer AT";
         if (path == "/token") { if (body.Contains("refresh_token=BAD")) { c.Response.StatusCode = 400; r = "{\"error\":\"invalid_grant\"}"; } else r = "{\"access_token\":\"AT\",\"expires_in\":3600,\"refresh_token\":\"RT\",\"scope\":\"" + scope + "\"}"; }
         else if (path == "/revoke") revoked = body;
