@@ -64,6 +64,7 @@ public class SettingsForm : Form
         UI.Setup(this, "時計ガジェットの設定", 660, 560);
         ShowInTaskbar = true;
         MinimizeBox = true;
+        StartPosition = FormStartPosition.Manual;
         Icon = g.Icon;
         tabs.Dock = DockStyle.Fill;
         Controls.Add(tabs);
@@ -90,7 +91,7 @@ public class SettingsForm : Form
         SizeText();
     }
 
-    void SizeText() { sizeText.Text = cfg.Size + " 点"; }
+    void SizeText() { sizeText.Text = cfg.Size / 2 + " %"; }
 
     void Designs(TabPage p)
     {
@@ -137,7 +138,7 @@ public class SettingsForm : Form
         UI.Label(p, "大きさ", 20, 20, 90);
         size = UI.At(p, new TrackBar { Minimum = Config.MinSize, Maximum = Config.MaxSize, TickFrequency = 90, SmallChange = 10, LargeChange = 50, Value = cfg.Size }, 110, 16, 400, 45);
         sizeText = UI.Label(p, "", 520, 20, 100);
-        size.ValueChanged += delegate { if (filling) return; g.Resize2(size.Value); cfg.Save(); SizeText(); };
+        size.ValueChanged += delegate { if (filling) return; g.Resize2(size.Value); SizeText(); };
         UI.Label(p, "濃さ", 20, 70, 90);
         TrackBar o = UI.At(p, new TrackBar { Minimum = 30, Maximum = 100, TickFrequency = 10, Value = cfg.Opacity }, 110, 66, 400, 45);
         Label ot = UI.Label(p, cfg.Opacity + " %", 520, 70, 100);
@@ -250,14 +251,14 @@ public class SettingsForm : Form
 
     public void ShowCalendarStatus()
     {
-        DateTime now = DateTime.Now;
+        DateTime now = DateTime.Now, read = g.CalendarRead;
         List<string> l = new List<string>();
         if (g.CalendarStatus.Length > 0) l.Add(g.CalendarStatus);
         if (cfg.Feeds.Count == 0) l.Add("まだカレンダーを追加していません。");
-        else if (g.CalendarRead == DateTime.MinValue && g.CalendarStatus.Length == 0) l.Add("読み込み中...");
-        else if (g.CalendarRead != DateTime.MinValue)
+        else if (read == DateTime.MinValue && g.CalendarStatus.Length == 0) l.Add("読み込み中...");
+        else if (read != DateTime.MinValue)
         {
-            l.Add("最後に読み込んだ時刻: " + g.CalendarRead.ToString("M/d H:mm"));
+            l.Add("最後に読み込んだ時刻: " + read.ToString("M/d H:mm"));
             List<CalEvent> e = g.Schedule.Where(x => x.End > now || x.Start >= now).ToList();
             l.AddRange(e.Select(x => g.When(x, now) + "  " + x.Title));
             if (e.Count == 0) l.Add("7日以内の予定はありません。");

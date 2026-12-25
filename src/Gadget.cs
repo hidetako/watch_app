@@ -56,7 +56,7 @@ public class Gadget : Form
     Bitmap canvas, back;
     string backKey, frameKey;
     DateTime checkedTo, nextCalendar, nextUpdate;
-    bool hover, dirty = true, reading, checking, moved, sizing, pressed;
+    bool hover, unsaved, dirty = true, reading, checking, moved, sizing, pressed;
     Point grab;
     Hit down;
     int startSize;
@@ -93,6 +93,7 @@ public class Gadget : Form
             Size z = Measure();
             Cfg.X = w.Right - z.Width - 24;
             Cfg.Y = w.Top + 24;
+            unsaved = true;
         }
         KeepOnScreen();
     }
@@ -198,7 +199,7 @@ public class Gadget : Form
     public void Resize2(int size)
     {
         Cfg.Size = Math.Max(Config.MinSize, Math.Min(Config.MaxSize, size));
-        dirty = true;
+        dirty = unsaved = true;
         Compose(DateTime.Now);
     }
 
@@ -207,6 +208,8 @@ public class Gadget : Form
     public void Tick(DateTime now)
     {
         CheckAlarms(now);
+        if (unsaved && !pressed) Cfg.Save();
+        unsaved &= pressed;
         if (Timer.Running && Rest() <= TimeSpan.Zero)
         {
             Timer.Reset();
@@ -575,6 +578,13 @@ public class Gadget : Form
     public void OpenSettings(int tab)
     {
         if (settings == null || settings.IsDisposed) settings = new SettingsForm(this);
+        if (!settings.Visible)
+        {
+            // 時計に隠れないよう、空いている側に開く
+            Rectangle w = Screen.FromPoint(new Point(Cfg.X + canvas.Width / 2, Cfg.Y + 20)).WorkingArea;
+            int right = Cfg.X + canvas.Width + 12, left = Cfg.X - settings.Width - 12, x = left >= w.Left ? left : right + settings.Width <= w.Right ? right : w.Left + (w.Width - settings.Width) / 2;
+            settings.Location = new Point(x, w.Top + Math.Max(0, (w.Height - settings.Height) / 3));
+        }
         settings.Tab(tab);
         settings.Show();
         settings.Activate();

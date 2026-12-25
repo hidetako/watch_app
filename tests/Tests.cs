@@ -209,6 +209,8 @@ public static class Tests
         Point corner = new Point(c.X + 118 + 110 - 6, c.Y + 220 - 6);
         Drag(corner, new Point(corner.X + 60, corner.Y + 60));
         Is(c.Size - old, 60, "角を引いて大きさを変える");
+        Pump(300);
+        Is(Config.Load().Size, c.Size, "大きさを保存");
         // 画面の下の端でもボタンを押せる
         c.Y = 5000; g.Open(); Pump(300);
         Rectangle work = Screen.PrimaryScreen.WorkingArea;
@@ -218,6 +220,7 @@ public static class Tests
         Click(g.Where("設定"));
         Form set = Find<SettingsForm>();
         Is(set != null, true, "設定が開く");
+        Is(set.Bounds.IntersectsWith(new Rectangle(c.X, c.Y, c.Size, c.Size)), false, "設定が時計に隠れない");
 
         // アラーム
         DateTime now = DateTime.Now;
@@ -241,6 +244,7 @@ public static class Tests
         g.Schedule = new List<CalEvent> { new CalEvent { Title = "朝の会議(例)", Start = day.AddHours(8.5), End = day.AddHours(9), Place = "会議室" }, new CalEvent { Title = "外来(例)", Start = day.AddHours(9), End = day.AddHours(12) }, new CalEvent { Title = "院内研修(例)", Start = day.AddDays(1), End = day.AddDays(2), AllDay = true } };
         g.CalendarRead = DateTime.Now; g.CalendarStatus = "";
         c.X = 60; c.Y = 60; c.Size = 220;
+        set.Hide();
         g.Open(); Pump(300);
         Shot("calendar", new Rectangle(c.X - 20, c.Y - 10, 320, 370)).Dispose();
         c.CalendarNotify = 10;

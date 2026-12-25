@@ -80,6 +80,21 @@ public static class Draw
         using (Brush b = new SolidBrush(c)) g.DrawString(s, f, b, x, y, fmt ?? Center);
     }
 
+    // 小さくても字がつぶれないように、輪郭から塗る
+    public static void Sign(Graphics g, string s, float size, Color c, float x, float y, StringFormat fmt = null)
+    {
+        if (string.IsNullOrEmpty(s)) return;
+        Font f = F(Jp, size);
+        using (GraphicsPath p = new GraphicsPath { FillMode = FillMode.Winding })
+        using (Brush b = new SolidBrush(c))
+        using (Pen n = new Pen(c, size * .025f))
+        {
+            p.AddString(s, f.FontFamily, (int)f.Style, size, new PointF(x, y), fmt ?? Center);
+            g.DrawPath(n, p);
+            g.FillPath(b, p);
+        }
+    }
+
     public static void Disc(Graphics g, Brush b, double r, double x = 0, double y = 0)
     {
         g.FillEllipse(b, (float)(x - r), (float)(y - r), (float)(r * 2), (float)(r * 2));
@@ -247,7 +262,7 @@ public class AnalogFace : Face
     {
         g.TranslateTransform(100, 100);
         Dial(g);
-        if (v.Mode == Mode.Clock) Draw.Text(g, v.Sign, Draw.F(Draw.Mincho, 8.5f, true), Draw.C(Ink, 215), 0, SignY);
+        if (v.Mode == Mode.Clock) Draw.Sign(g, v.Sign, 10, Draw.C(Ink, 235), 0, SignY);
     }
 
     void DrawHand(Graphics g, double deg, float len, float w)
@@ -375,7 +390,7 @@ public static class Digits
     static GraphicsPath Glyph(string s, string[] font, bool bold)
     {
         Font f = Draw.F(font, 100, bold);
-        GraphicsPath p = new GraphicsPath();
+        GraphicsPath p = new GraphicsPath(FillMode.Winding); // 線が重なる字形(4など)に穴をあけない
         p.AddString(s, f.FontFamily, (int)f.Style, 100, new PointF(0, 0), StringFormat.GenericTypographic);
         return p;
     }
@@ -506,7 +521,7 @@ public class DigitalFace : Face
     public override void Back(Graphics g, View v)
     {
         Panel(g, v);
-        Draw.Text(g, v.Sign, Draw.F(Draw.Mincho, 10.5f, true), Draw.C(Ink, 200), 298, 122, Draw.Far);
+        Draw.Sign(g, v.Sign, 12, Draw.C(Ink, 230), 298, 121, Draw.Far);
     }
 
     public override void Front(Graphics g, View v)
@@ -735,7 +750,7 @@ public static class Faces
             {
                 if (t2.Key.Length == 0) continue;
                 Draw.Box(g, Draw.B(0x161413, 215), new RectangleF(-23, t2.Value - 7, 46, 14), 4);
-                Draw.Text(g, t2.Key, Draw.F(Draw.Jp, 8.5f), Draw.C(0xfff2cf), 0, t2.Value);
+                Draw.Sign(g, t2.Key, 9.5f, Draw.C(0xfff2cf), 0, t2.Value);
             }
         } },
         new AnalogFace { Name = "パステル", RingR = 48, Hand = 0x7a5c86, Accent = 0xff7f9f, Ink = 0x8b6a97, Center = 0xffffff, Kind = Hands.Thin, Dial = delegate(Graphics g)
@@ -836,9 +851,9 @@ public static class Faces
         } },
         new DigitalFace { Name = "ライト", Ink = 0x5a6470, Accent = 0x2f7de1, Aspect = Digits.Aspect(Draw.Light, false), Glyph = Font(Draw.Light, 0x20262d), Panel = (g, v) => Panel(g, 0xffffff, 0xf3f5f8, 0xd5dae0, 22) },
         new DigitalFace { Name = "ダーク", Ink = 0xa6afba, Accent = 0x7aa2ff, Aspect = Digits.Aspect(Draw.Light, false), Glyph = Font(Draw.Light, 0xf4f6f8), Panel = (g, v) => Panel(g, 0x24272d, 0x17191d, 0x3a3f47, 22) },
-        new DigitalFace { Name = "ネオンサイン", Ink = 0xffc4ee, Accent = 0x3df5ff, Aspect = Digits.Aspect(Draw.Condensed, false), Glyph = delegate(Graphics g, char c, RectangleF r)
+        new DigitalFace { Name = "ネオンサイン", Ink = 0xffc4ee, Accent = 0x3df5ff, Aspect = Digits.Aspect(Draw.Sans, false), Glyph = delegate(Graphics g, char c, RectangleF r)
         {
-            using (GraphicsPath p = Digits.Char(c, r, Draw.Condensed, false))
+            using (GraphicsPath p = Digits.Char(c, r, Draw.Sans, false))
             {
                 Draw.Glow(g, p, Draw.C(0xff2fa8), r.Height * .1f);
                 using (Pen n = new Pen(Draw.C(0xffd0ec), Math.Max(.8f, r.Height * .03f))) g.DrawPath(n, p);
