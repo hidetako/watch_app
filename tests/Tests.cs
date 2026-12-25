@@ -17,6 +17,7 @@ public static class Tests
     static void Is(object got, object want, string what)
     {
         bool ok = Equals(got, want);
+        if (ok && what == null) return;
         if (!ok) failed++;
         Console.WriteLine((ok ? "ok   " : "FAIL ") + what + (ok ? "" : "  got=" + got + " want=" + want));
     }
@@ -107,6 +108,33 @@ public static class Tests
         Is(Config.Load().Alarms.Count, 1, "壊れたら控えから戻す");
         for (int i = 0; i < 4; i++) Is(Sound.Wave(i, 70).Length, 44 + 22050 * 4, "音 " + Sound.Names[i]);
         Is(Draw.KanjiText("2026年12月25日 10月20日 1月9日"), "二〇二六年十二月二十五日 十月二十日 一月九日", "漢数字の日付");
+        // 数字の動き
+        Motion mo = new Motion();
+        Func<string, string, View> show = (m, s) => new View { Main = m, Sec = s, Now = D("2026-12-25 14:08") };
+        mo.Update(MotionKind.Flip, show("09:59", "59"), 10);
+        Is(mo.Active, false, "パタパタ: 変わらなければ動かない");
+        mo.Update(MotionKind.Flip, show("10:00", "00"), 11);
+        Is(mo.Get("m1").Shown + "" + mo.Get("m1").Next + mo.Active, "90True", "パタパタ: 9の札から0の札へ1枚で落ちる");
+        for (double t = 11; t < 11.6; t += .01) mo.Update(MotionKind.Flip, show("10:00", "00"), t);
+        Is(mo.Get("m1").Shown + "" + mo.Get("m5").Shown + mo.Active, "01False", "パタパタ: 落ちきったら止まる");
+        double most = 0; for (double p = 0; p < .8; p += .01) { Is(Motion.Angle(p) >= most, true, null); most = Motion.Angle(p); }
+        Is(Math.Abs(Motion.Angle(1) - 180) < .001 && Motion.Angle(.9) < 180, true, "パタパタ: 加速して落ち、少し跳ねて止まる");
+        View sw = show("00:03", "42"); sw.Mode = Mode.Stopwatch;
+        mo.Update(MotionKind.Flip, sw, 12);
+        Is(mo.Get("s2").Next, '1', "パタパタ: 切り替えのときは途中の札を順にめくる");
+        for (double t = 12; t < 13.5; t += .01) mo.Update(MotionKind.Flip, sw, t);
+        Is(mo.Get("s2").Shown + "" + mo.Get("s1").Shown + mo.Active, "42False", "パタパタ: 途中をめくって正しい数字で止まる");
+        mo.Update(MotionKind.Nixie, show("14:08", ""), 20);
+        mo.Update(MotionKind.Nixie, show("14:09", ""), 20.016);
+        for (double t = 20.032; t < 20.09; t += .016) mo.Update(MotionKind.Nixie, show("14:09", ""), t);
+        Is(mo.Get("m1").Glow[8] > .1 && mo.Get("m1").Glow[9] > .1, true, "ニキシー管: 切り替わる間は2つの数字が光る");
+        for (double t = 20.1; t < 22; t += .016) mo.Update(MotionKind.Nixie, show("14:09", ""), t);
+        Is(mo.Get("m1").Glow[8] + " " + mo.Get("m1").Glow[9], "0 1", "ニキシー管: 前の数字は消える");
+        View hour = show("15:00", ""); hour.Now = D("2026-12-25 15:00");
+        HashSet<char> lit = new HashSet<char>();
+        for (double t = 30; t < 32; t += .03) { hour.Now = D("2026-12-25 15:00").AddSeconds(t - 30); mo.Update(MotionKind.Nixie, hour, t); lit.Add(mo.Get("m1").Target); }
+        hour.Now = D("2026-12-25 15:00").AddSeconds(2); mo.Update(MotionKind.Nixie, hour, 32);
+        Is(lit.Count + " " + mo.Get("m1").Target, "10 0", "ニキシー管: 正時に全部の数字を光らせ、時刻に戻る");
         int drawn = 0;
         foreach (AnalogFace f in Faces.Analog)
             foreach (double k in new[] { 0, 1e-9, 1e-6, 1e-4, .001, .01, .5, .9999, 1 })
@@ -435,6 +463,21 @@ public static class Tests
         ((SettingsForm)set).ShowCalendarStatus();
         for (int i = 0; i < 5; i++) { g.OpenSettings(i); Pump(400); Shot("settings-" + i, set.Bounds).Dispose(); }
         foreach (Form f in new Form[] { new TimerForm(c), new AlarmForm(c.Alarms.Last(), c), new FeedForm() }) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(500, 100); f.Show(); f.Activate(); Pump(300); Shot(f.GetType().Name, f.Bounds).Dispose(); f.Close(); }
+
+        // 動く数字を実際の画面で動かす
+        foreach (int k in new[] { 3, 4 })
+        {
+            g.Pick(false, k); g.Apply(); Cursor.Position = new Point(5, 5);
+            Pump(400);
+            int second = DateTime.Now.Second;
+            while (DateTime.Now.Second == second) Pump(5);
+            Pump(60);
+            Rectangle f = new Rectangle(c.X, c.Y, (int)(320 * c.Size / 200f), (int)(140 * c.Size / 200f));
+            for (int i = 0; i < 4; i++) { Shot("motion-" + k + "-" + i, f).Dispose(); Pump(45); }
+            Stopwatch one = Stopwatch.StartNew();
+            for (int i = 0; i < 40; i++) g.Resize2(c.Size);
+            Console.WriteLine("draw " + Faces.Digital[k].Name + " " + one.ElapsedMilliseconds / 40.0 + " ms");
+        }
 
         // 描画の重さと、描画部品の解放もれ
         c.Analog = true;

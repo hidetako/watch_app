@@ -20,6 +20,9 @@ static class Native
     [StructLayout(LayoutKind.Sequential)]
     public struct BitmapInfo { public int Size, Width, Height; public short Planes, Bits; public int Compression, ImageSize, XPpm, YPpm, Used, Important, Color; }
     [DllImport("user32.dll", SetLastError = true)] public static extern bool UpdateLayeredWindow(IntPtr w, IntPtr screen, ref Pt pos, ref Pt size, IntPtr src, ref Pt from, int key, ref Blend b, int flags);
+    [DllImport("user32.dll")] static extern bool SystemParametersInfo(int action, int a, ref bool value, int flags);
+    // Windowsの設定で「アニメーション効果」が切られていたら動かさない
+    public static bool Animations() { bool on = true; return !SystemParametersInfo(0x1042, 0, ref on, 0) || on; }
     [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
     [DllImport("gdi32.dll")] public static extern IntPtr CreateDIBSection(IntPtr dc, ref BitmapInfo i, int usage, out IntPtr bits, IntPtr section, int offset);
     [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
@@ -200,6 +203,8 @@ public class Gadget : Form
         dirty = unsaved = true;
     }
 
+    readonly Motion motion = new Motion();
+    readonly Stopwatch clock = Stopwatch.StartNew();
     Point origin;       // ウィンドウの左上
     bool above;         // 下に余裕がないので、ボタンや予定を盤面の上に出している
 
@@ -242,8 +247,8 @@ public class Gadget : Form
         if (over != hover) { hover = over; dirty = true; }
         Stopwatch cost = Stopwatch.StartNew();
         if (Visible) Compose(now);
-        // 1秒で回る針をなめらかに動かす。大きな時計で描画が重いときは、PCの負担を抑えるため間隔を空ける
-        int wait = Mode == Mode.Stopwatch && Watch.Running ? Math.Max(Cfg.Analog ? 15 : 40, Math.Min(100, (int)cost.ElapsedMilliseconds * 3)) : 100;
+        // 1秒で回る針や、数字の動きをなめらかに動かす。大きな時計で描画が重いときは、PCの負担を抑えるため間隔を空ける
+        int wait = motion.Active || Mode == Mode.Stopwatch && Watch.Running ? Math.Max(Cfg.Analog || motion.Active ? 15 : 40, Math.Min(100, (int)cost.ElapsedMilliseconds * 3)) : 100;
         if (Math.Abs(tick.Interval - wait) > 5) tick.Interval = wait;
     }
 
@@ -345,6 +350,10 @@ public class Gadget : Form
         if (!IsHandleCreated) return;
         View v = Current(now);
         List<string> lines = Lines(now);
+        DigitalFace d = Face as DigitalFace;
+        v.Motion = motion;
+        motion.Update(d == null || !Native.Animations() ? MotionKind.None : d.Moves, v, clock.Elapsed.TotalSeconds);
+        dirty |= motion.Active;
         string key = v.Main + v.Sec + v.Caption + v.ShortDate + v.Mode + now.Minute + (Cfg.Seconds ? now.Second : 0) + v.Running + string.Join("\n", lines);
         if (!dirty && key == frameKey) return;
         Size z = Measure();

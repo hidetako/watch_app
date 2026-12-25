@@ -18,6 +18,7 @@ public class View
     public double Spin;            // ストップウォッチの1秒未満(0～1)。1秒で1周する針に使う
     public bool Seconds = true;
     public bool Running;
+    public Motion Motion;          // 数字の動き。null なら止まった絵
 }
 
 public static class Draw
@@ -137,12 +138,12 @@ public static class Draw
     {
         using (GraphicsPath p = Round(r, radius)) using (Pen n = new Pen(c, w)) g.DrawPath(n, p);
     }
-    public static void Glow(Graphics g, GraphicsPath p, Color c, float w)
+    public static void Glow(Graphics g, GraphicsPath p, Color c, float w, double strength = 1)
     {
         float[] k = { 3.2f, 2f, 1f };
         int[] a = { 26, 44, 70 };
         for (int i = 0; i < 3; i++)
-            using (Pen n = new Pen(Color.FromArgb(a[i], c), w * k[i]) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawPath(n, p);
+            using (Pen n = new Pen(Color.FromArgb((int)Math.Min(255, a[i] * strength), c), w * k[i]) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawPath(n, p);
     }
     public static void Ticks(Graphics g, Color c, double r, double in5, float w5, double in1, float w1)
     {
@@ -414,12 +415,18 @@ public static class Digits
 
     static readonly Dictionary<string, RectangleF> zero = new Dictionary<string, RectangleF>();
 
+    static readonly Dictionary<string, GraphicsPath> glyphs = new Dictionary<string, GraphicsPath>();
+
     static GraphicsPath Glyph(string s, string[] font, bool bold)
     {
+        string key = s + font[0] + bold;
+        GraphicsPath made;
+        if (glyphs.TryGetValue(key, out made)) return (GraphicsPath)made.Clone();
         Font f = Draw.F(font, 100, bold);
         GraphicsPath p = new GraphicsPath(FillMode.Winding); // 線が重なる字形(4など)に穴をあけない
         p.AddString(s, f.FontFamily, (int)f.Style, 100, new PointF(0, 0), StringFormat.GenericTypographic);
-        return p;
+        glyphs[key] = p;
+        return (GraphicsPath)p.Clone();
     }
 
     static RectangleF Zero(string[] font, bool bold)
@@ -538,6 +545,8 @@ public class DigitalFace : Face
 {
     public Action<Graphics, View> Panel;
     public Action<Graphics, char, RectangleF> Glyph;
+    public MotionKind Moves;       // 数字が変わるときに動くデザイン
+    public Action<Graphics, char, RectangleF, Slot> Moving;
     public float Aspect = .56f, Gap;
     public int Ink = 0xffffff, Accent = 0xffffff;
     public string[] Font = Draw.Jp;
@@ -548,6 +557,12 @@ public class DigitalFace : Face
     public override void Back(Graphics g, View v)
     {
         Panel(g, v);
+    }
+
+    void One(Graphics g, View v, KeyValuePair<char, RectangleF> c, string slot)
+    {
+        if (Moving != null && c.Key != ':') Moving(g, c.Key, c.Value, v.Motion == null ? null : v.Motion.Get(slot));
+        else Glyph(g, c.Key, c.Value);
     }
 
     public override void Front(Graphics g, View v)
@@ -564,11 +579,12 @@ public class DigitalFace : Face
             float shift = a.X + (a.Width - (right - left) - room) / 2 - left;
             main = main.Select(c => new KeyValuePair<char, RectangleF>(c.Key, new RectangleF(c.Value.X + shift, c.Value.Y, c.Value.Width, c.Value.Height))).ToList();
         }
-        foreach (KeyValuePair<char, RectangleF> c in main) Glyph(g, c.Key, c.Value);
+        for (int i = 0; i < main.Count; i++) One(g, v, main[i], "m" + (main.Count - i));
         if (sec)
         {
             RectangleF e = main[main.Count - 1].Value;
-            foreach (KeyValuePair<char, RectangleF> c in Digits.Cells(v.Sec, new RectangleF(e.Right + 8, e.Bottom - e.Height * k, room, e.Height * k), Aspect, -1, Gap)) Glyph(g, c.Key, c.Value);
+            List<KeyValuePair<char, RectangleF>> small = Digits.Cells(v.Sec, new RectangleF(e.Right + 8, e.Bottom - e.Height * k, room, e.Height * k), Aspect, -1, Gap);
+            for (int i = 0; i < small.Count; i++) One(g, v, small[i], "s" + (small.Count - i));
         }
         if (v.Progress >= 0 && v.Mode == Mode.Timer)
         {
@@ -842,43 +858,17 @@ public static class Faces
         } },
         new DigitalFace { Name = "赤色LED", Ink = 0xff8a80, Accent = 0xff2a1a, Glyph = Seg(0xff2a1a, 0xff2a1a, 22, true), Panel = (g, v) => Panel(g, 0x1d0a0a, 0x0b0303, 0x3a1616) },
         new DigitalFace { Name = "青色LED", Ink = 0x9fd0ff, Accent = 0x2f9bff, Glyph = Seg(0x4fb0ff, 0x2f7bff, 22, true), Panel = (g, v) => Panel(g, 0x0a1426, 0x03070f, 0x1c3357) },
-        new DigitalFace { Name = "ニキシー管", Ink = 0xe8b98a, Accent = 0xff8a30, Aspect = .62f, Gap = .05f, Glyph = delegate(Graphics g, char c, RectangleF r)
+        new DigitalFace { Name = "ニキシー管", Ink = 0xe8b98a, Accent = 0xff8a30, Moves = MotionKind.Nixie, Moving = Motion.NixieTube, Aspect = .62f, Gap = .05f, Glyph = delegate(Graphics g, char c, RectangleF r)
         {
-            if (c == ':')
-            {
-                foreach (float y in new[] { .32f, .68f }) { Draw.Disc(g, Draw.B(0xff7a20, 60), r.Height * .09, r.X + r.Width / 2, r.Y + r.Height * y); Draw.Disc(g, Draw.B(0xffb066), r.Height * .045, r.X + r.Width / 2, r.Y + r.Height * y); }
-                return;
-            }
-            RectangleF t = new RectangleF(r.X + 1, r.Y - r.Height * .06f, r.Width - 2, r.Height * 1.1f);
-            Draw.Box(g, Draw.Slope(t, 0x3a2a22, 0x120c0a, 90), t, r.Width * .42f);
-            using (Pen p = new Pen(Draw.C(0xffa860, 26), .5f))
-                for (float x = t.X + 5; x < t.Right - 4; x += 4) g.DrawLine(p, x, t.Y + r.Height * .16f, x, t.Bottom - r.Height * .1f);
-            RectangleF d = new RectangleF(r.X, r.Y + r.Height * .15f, r.Width, r.Height * .7f);
-            using (GraphicsPath p = Digits.Char(c, d, Draw.Light, false))
-            {
-                Draw.Glow(g, p, Draw.C(0xff6a10), r.Height * .07f);
-                using (Brush b = Draw.B(0xffc890)) g.FillPath(b, p);
-            }
-            Draw.Frame(g, Draw.C(0xffe6cf, 70), .9f, t, r.Width * .42f);
-            Draw.Box(g, Draw.B(0xffffff, 26), new RectangleF(t.X + t.Width * .14f, t.Y + t.Height * .16f, t.Width * .09f, t.Height * .6f), 3);
+            foreach (float y in new[] { .32f, .68f }) { Draw.Disc(g, Draw.B(0xff7a20, 60), r.Height * .09, r.X + r.Width / 2, r.Y + r.Height * y); Draw.Disc(g, Draw.B(0xffb066), r.Height * .045, r.X + r.Width / 2, r.Y + r.Height * y); }
         }, Panel = delegate(Graphics g, View v)
         {
             Panel(g, 0x5a3820, 0x2a180c, 0x7d5230, 10);
             using (Pen p = new Pen(Draw.C(0x1f1108, 70), 1)) for (int i = 0; i < 9; i++) g.DrawBezier(p, 6, 14 + i * 14, 110, 6 + i * 15, 210, 24 + i * 13, 314, 12 + i * 14);
         } },
-        new DigitalFace { Name = "パタパタ", Ink = 0xe8e8e8, Accent = 0xf2c14e, Aspect = .66f, Gap = .06f, Glyph = delegate(Graphics g, char c, RectangleF r)
+        new DigitalFace { Name = "パタパタ", Ink = 0xe8e8e8, Accent = 0xf2c14e, Moves = MotionKind.Flip, Moving = Motion.FlipCard, Aspect = .66f, Gap = .06f, Glyph = delegate(Graphics g, char c, RectangleF r)
         {
-            float k = r.Height * .08f;
-            if (c == ':') { foreach (float y in new[] { .33f, .67f }) Draw.Disc(g, Draw.B(0xd0d0d0), r.Height * .05, r.X + r.Width / 2, r.Y + r.Height * y); return; }
-            RectangleF top = new RectangleF(r.X, r.Y, r.Width, r.Height / 2);
-            Draw.Box(g, Draw.B(0x2e3034), r, k);
-            Region old = g.Clip;
-            g.SetClip(top, CombineMode.Intersect);
-            Draw.Box(g, Draw.B(0x3d4045), r, k);
-            g.Clip = old;
-            using (GraphicsPath p = Digits.Char(c, new RectangleF(r.X, r.Y + r.Height * .16f, r.Width, r.Height * .68f), Draw.Condensed, true))
-            using (Brush b = Draw.B(0xf5f5f0)) g.FillPath(b, p);
-            using (Pen p = new Pen(Draw.C(0x141517), Math.Max(1, r.Height * .022f))) g.DrawLine(p, r.X, r.Y + r.Height / 2, r.Right, r.Y + r.Height / 2);
+            foreach (float y in new[] { .33f, .67f }) Draw.Disc(g, Draw.B(0xd0d0d0), r.Height * .05, r.X + r.Width / 2, r.Y + r.Height * y);
         }, Panel = (g, v) => Panel(g, 0x1c1d20, 0x101113, 0x34363b) },
         new DigitalFace { Name = "ドットマトリクス", Ink = 0xffc46b, Accent = 0xffa21f, Aspect = .82f, Glyph = (g, c, r) => Digits.Matrix57(g, c, r, Draw.C(0xffa21f), Draw.C(0xffa21f, 24)), Panel = (g, v) => Panel(g, 0x15120d, 0x0b0906, 0x3b3222, 6) },
         new DigitalFace { Name = "ターミナル", Ink = 0x7dff9a, Accent = 0x39ff6a, Font = Draw.Jp, Aspect = Digits.Aspect(Draw.Mono, false), Glyph = Font(Draw.Mono, 0x39ff6a, false, 1.6f), Panel = delegate(Graphics g, View v)
