@@ -484,6 +484,16 @@ public static class Tests
             Is(g.Moving, true, Faces.Digital[k].Name + "が画面で動く");
             Rectangle f = new Rectangle(c.X, c.Y, (int)(320 * c.Size / 200f), (int)(140 * c.Size / 200f));
             for (int i = 0; i < 4; i++) { Shot("motion-" + k + "-" + i, f).Dispose(); Pump(k == 3 ? 25 : 70); }
+            if (k == 4)
+            {
+                // 1枚落ちる間のコマ数
+                for (int i = 0; i < 300 && g.Moving; i++) Pump(5);
+                for (int i = 0; i < 400 && !g.Moving; i++) Pump(5);
+                int first = g.Frames; Stopwatch time = Stopwatch.StartNew();
+                while (g.Moving && time.ElapsedMilliseconds < 2000) { Application.DoEvents(); Thread.Sleep(1); }
+                Console.WriteLine("flip " + (g.Frames - first) + " frames in " + time.ElapsedMilliseconds + " ms");
+                Is(g.Frames - first >= 14, true, "パタパタがなめらかに動く");
+            }
             int still = 0;
             for (int i = 0; i < 40; i++) { Pump(20); if (!g.Moving) still++; }
             Is(still > 5, true, Faces.Digital[k].Name + "は変わり終えると止まる");
