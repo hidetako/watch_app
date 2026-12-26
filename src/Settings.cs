@@ -9,13 +9,15 @@ static class UI
 {
     static readonly float k = Scale();
     static float Scale() { using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96; }
+    // Monoの数字の欄は、右寄せにすると中身が見えなくなる
+    public static readonly HorizontalAlignment Right = Linux.On ? HorizontalAlignment.Left : HorizontalAlignment.Right;
     public static int S(int v) { return (int)Math.Round(v * k); }
 
     public static void Setup(Form f, string title, int w, int h)
     {
         f.Text = title;
         f.AutoScaleMode = AutoScaleMode.None;
-        f.Font = new Font("Yu Gothic UI", 10);
+        f.Font = new Font(Linux.On ? "Noto Sans CJK JP" : "Yu Gothic UI", 10);
         f.ClientSize = new Size(S(w), S(h));
         f.FormBorderStyle = FormBorderStyle.FixedDialog;
         f.MaximizeBox = f.MinimizeBox = false;
@@ -156,7 +158,7 @@ public class SettingsForm : Form
         Check(p, "秒を表示", 20, y += 32, cfg.Seconds, b => cfg.Seconds = b);
         Check(p, "24時間表示(デジタル)", 20, y += 32, cfg.Hour24, b => cfg.Hour24 = b);
         Check(p, "日付を表示", 20, y += 32, cfg.Date, b => cfg.Date = b);
-        Check(p, "Windowsの起動時に自動で開く", 20, y += 32, Startup.On, b => Startup.On = b);
+        Check(p, Linux.On ? "PCの起動時に自動で開く" : "Windowsの起動時に自動で開く", 20, y += 32, Startup.On, b => Startup.On = b);
         UI.Label(p, "時計の右下の角を引く、または Ctrl キーを押しながらマウスのホイールを回しても、大きさを変えられます。\r\n時計をダブルクリックすると、アナログとデジタルが入れ替わります。", 20, y + 44, 610, 70);
     }
 
@@ -367,7 +369,7 @@ public class TimerForm : Form
 
     NumericUpDown Num(int x, int max, int value, string unit)
     {
-        NumericUpDown n = UI.At(this, new NumericUpDown { Maximum = max, Value = Math.Min(max, value), TextAlign = HorizontalAlignment.Right }, x, 24, 62, 30);
+        NumericUpDown n = UI.At(this, new NumericUpDown { Maximum = max, Value = Math.Min(max, value), TextAlign = UI.Right }, x, 24, 62, 30);
         UI.Label(this, unit, x + 66, 24, 40);
         return n;
     }
@@ -388,9 +390,9 @@ public class AlarmForm : Form
         UI.Setup(this, "アラーム", 440, 280);
         StartPosition = FormStartPosition.CenterParent;
         UI.Label(this, "時刻", 20, 20, 70);
-        NumericUpDown h = UI.At(this, new NumericUpDown { Maximum = 23, Value = a.Hour, TextAlign = HorizontalAlignment.Right }, 96, 20, 60, 30);
+        NumericUpDown h = UI.At(this, new NumericUpDown { Maximum = 23, Value = a.Hour, TextAlign = UI.Right }, 96, 20, 60, 30);
         UI.Label(this, "時", 160, 20, 24);
-        NumericUpDown m = UI.At(this, new NumericUpDown { Maximum = 59, Value = a.Minute, TextAlign = HorizontalAlignment.Right }, 190, 20, 60, 30);
+        NumericUpDown m = UI.At(this, new NumericUpDown { Maximum = 59, Value = a.Minute, TextAlign = UI.Right }, 190, 20, 60, 30);
         UI.Label(this, "分(24時間表示)", 254, 20, 150);
         UI.Label(this, "名前", 20, 62, 70);
         TextBox name = UI.At(this, new TextBox { Text = a.Label, MaxLength = 60 }, 96, 62, 316, 30);

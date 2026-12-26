@@ -35,6 +35,7 @@ public static class Tests
         if (a[0] == "logic") { Logic(); GoogleLogic(); }
         else if (a[0] == "gui") Gui(a[1]);
         else if (a[0] == "online") Online();
+        else if (a[0] == "install") { Config.Folder = a[2]; Updater.Install(a[1], true); Is(File.Exists(Path.Combine(a[2], "app/WatchApp.exe")), true, "新しい版を置く"); }
         else if (a[0] == "update")
         {
             Config.Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WatchApp");
@@ -95,8 +96,8 @@ public static class Tests
 
         // 更新情報と設定
         string hash = new string('a', 64);
-        Is(Updater.Parse("{\"version\":\"1.2.3\",\"sha256\":\"" + hash + "\"}").Url, "https://github.com/hidetako/watch_app/releases/download/v1.2.3/WatchApp-Setup-1.2.3.exe", "更新のURL");
-        Throws(delegate { Updater.Parse("{\"version\":\"1.2.3/../x\",\"sha256\":\"" + hash + "\"}"); }, "不正な版");
+        Is(Updater.Parse("{\"version\":\"1.2.3\",\"sha256\":\"" + hash + "\",\"linux\":\"" + hash + "\"}").Url, "https://github.com/hidetako/watch_app/releases/download/v1.2.3/" + (Linux.On ? "watchapp_1.2.3_all.deb" : "WatchApp-Setup-1.2.3.exe"), "更新のURL");
+        Throws(delegate { Updater.Parse("{\"version\":\"1.2.3/../x\",\"sha256\":\"" + hash + "\",\"linux\":\"" + hash + "\"}"); }, "不正な版");
         Config c = new Config();
         c.Alarms.Add(new AlarmItem { Label = "朝礼", Days = 62 });
         c.Feeds.Add(new Feed { Name = "仕事", Secret = Feed.Lock("https://example.com/secret.ics") });

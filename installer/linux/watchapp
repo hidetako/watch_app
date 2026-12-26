@@ -1,0 +1,8 @@
+#!/bin/sh
+# 時計ガジェットを起動する。自動更新で利用者のフォルダーに入った新しい版があれば、そちらを使う
+app=/usr/lib/watchapp
+own="${XDG_DATA_HOME:-$HOME/.local/share}/WatchApp/app"
+if [ -r "$own/WatchApp.exe" ] && [ -r "$own/version" ] && dpkg --compare-versions "$(cat "$own/version")" gt "$(cat $app/version)"; then
+  app=$own
+fi
+exec mono "$app/WatchApp.exe" "$@"

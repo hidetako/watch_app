@@ -1,0 +1,12 @@
+Package: watchapp
+Version: @VERSION@
+Architecture: all
+Section: utils
+Priority: optional
+Maintainer: 安藤病院 <watch_app@users.noreply.github.com>
+Homepage: https://github.com/hidetako/watch_app
+Depends: mono-runtime, libmono-system-windows-forms4.0-cil | mono-libraries, libmono-system-web-extensions4.0-cil | mono-libraries, libmono-system-security4.0-cil | mono-libraries, libmono-system-xml4.0-cil | mono-libraries, ca-certificates-mono | mono-libraries, libgdiplus, libx11-6, libxext6, fonts-noto-cjk, dpkg
+Recommends: pulseaudio-utils | pipewire-bin | alsa-utils, libnotify-bin, xdg-utils
+Description: 時計ガジェット
+ デスクトップに置く時計です。アナログとデジタルのデザインが15種類ずつあり、
+ タイマー、ストップウォッチ、アラーム、Googleカレンダーの予定表示が使えます。

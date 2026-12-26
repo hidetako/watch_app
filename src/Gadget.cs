@@ -22,8 +22,14 @@ static class Native
     [DllImport("user32.dll", SetLastError = true)] public static extern bool UpdateLayeredWindow(IntPtr w, IntPtr screen, ref Pt pos, ref Pt size, IntPtr src, ref Pt from, int key, ref Blend b, int flags);
     [DllImport("user32.dll")] static extern bool SystemParametersInfo(int action, int a, ref bool value, int flags);
     // Windowsの設定で「アニメーション効果」が切られていたら動かさない
-    public static bool Animations() { bool on = true; return !SystemParametersInfo(0x1042, 0, ref on, 0) || on; }
-    [DllImport("dwmapi.dll")] public static extern int DwmFlush();
+    public static bool Animations() { bool on = true; return Linux.On || !SystemParametersInfo(0x1042, 0, ref on, 0) || on; }
+    [DllImport("dwmapi.dll")] static extern int DwmFlush();
+    // 次の画面の書き換えまで待つ
+    public static void WaitFrame()
+    {
+        Stopwatch w = Stopwatch.StartNew();
+        if (Linux.On || DwmFlush() != 0 || w.ElapsedMilliseconds < 2) Thread.Sleep(12);
+    }
     [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
     [DllImport("gdi32.dll")] public static extern IntPtr CreateDIBSection(IntPtr dc, ref BitmapInfo i, int usage, out IntPtr bits, IntPtr section, int offset);
     [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
@@ -51,7 +57,8 @@ public class Gadget : Form
     readonly List<Pending> snoozed = new List<Pending>();
     readonly HashSet<string> told = new HashSet<string>();
     readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer { Interval = 100 };
-    readonly NotifyIcon tray = new NotifyIcon();
+    readonly NotifyIcon tray = Linux.On ? null : new NotifyIcon(); // Linuxは通知領域のない環境が多いので使わない
+    readonly Overlay overlay;       // Linuxでの時計の窓。このフォームは表に出さず、操作を受け取るだけにする
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     readonly List<AlertForm> alerts = new List<AlertForm>();
     SettingsForm settings;
@@ -77,14 +84,23 @@ public class Gadget : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         TopMost = Cfg.TopMost;
-        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Icon = Linux.On ? Linux.AppIcon() : Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         ContextMenuStrip = menu;
         menu.Opening += delegate(object s, CancelEventArgs e) { BuildMenu(); e.Cancel = false; };
-        tray.Icon = Icon;
-        tray.Text = App;
-        tray.ContextMenuStrip = menu;
-        tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Open(); };
-        tray.Visible = true;
+        if (Linux.On)
+        {
+            overlay = new Overlay(App, delegate { Later(overlay.Pump); });
+            overlay.Top(Cfg.TopMost);
+            Listen();
+        }
+        else
+        {
+            tray.Icon = Icon;
+            tray.Text = App;
+            tray.ContextMenuStrip = menu;
+            tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Open(); };
+            tray.Visible = true;
+        }
         checkedTo = DateTime.Now;
         nextUpdate = DateTime.Now.AddSeconds(30);
         tick.Tick += delegate { Tick(DateTime.Now); };
@@ -102,11 +118,71 @@ public class Gadget : Form
         KeepOnScreen();
     }
 
+    // ---- Linuxの窓 ----
+
+    // 時計が画面に出ているか
+    public bool Out { get { return Linux.On ? overlay.Shown : Visible; } }
+    Point Mouse { get { return Linux.On ? overlay.Pointer : Cursor.Position; } }
+
+    protected override void SetVisibleCore(bool value)
+    {
+        if (!Linux.On) { base.SetVisibleCore(value); return; }
+        base.SetVisibleCore(false);
+        if (value == overlay.Shown || quit) return;
+        if (!value) { overlay.Hide(); return; }
+        bool first = !IsHandleCreated;
+        if (first) CreateHandle();
+        Arrange(Measure());
+        overlay.Show(new Rectangle(origin, Measure()));
+        dirty = true;
+        if (first) Begin();
+    }
+
+    void Vanish() { SetVisibleCore(false); }
+
+    readonly System.Windows.Forms.Timer outside = new System.Windows.Forms.Timer { Interval = 30 };
+
+    static bool InMenu(ToolStripDropDown m, Point p)
+    {
+        return m.Visible && (m.Bounds.Contains(p) || m.Items.OfType<ToolStripMenuItem>().Any(i => i.HasDropDownItems && InMenu(i.DropDown, p)));
+    }
+
+    void Listen()
+    {
+        DateTime clicked = DateTime.MinValue;
+        Point at = Point.Empty;
+        overlay.Pressed += delegate(int button, Point p, Point on, bool control)
+        {
+            if (menu.Visible) { menu.Close(); if (button != 3) return; }
+            if (button == 4 || button == 5) { if (control) Wheel(button == 4); return; }
+            if (button == 3) { BuildMenu(); menu.Show(on); outside.Start(); return; }
+            if (button != 1) return;
+            bool twice = (DateTime.Now - clicked).TotalMilliseconds < 400 && Math.Abs(on.X - at.X) + Math.Abs(on.Y - at.Y) < 6;
+            clicked = twice ? DateTime.MinValue : DateTime.Now;
+            at = on;
+            OnMouseDown(new MouseEventArgs(MouseButtons.Left, 1, p.X, p.Y, 0));
+            if (twice) OnMouseDoubleClick(new MouseEventArgs(MouseButtons.Left, 2, p.X, p.Y, 0));
+        };
+        overlay.Released += delegate(int button, Point p, Point on, bool control) { if (button == 1) OnMouseUp(new MouseEventArgs(MouseButtons.Left, 1, p.X, p.Y, 0)); };
+        overlay.Dragged += delegate(Point p) { OnMouseMove(new MouseEventArgs(MouseButtons.None, 0, p.X, p.Y, 0)); };
+        overlay.Closing += Vanish;
+        // メニューの外を押したら閉じる。Monoのメニューは、ほかのアプリの画面を押しても閉じないため
+        overlay.FocusLost += delegate { if (menu.Visible) menu.Close(); };
+        overlay.Escape += delegate { if (menu.Visible) menu.Close(); };
+        outside.Tick += delegate
+        {
+            if (!menu.Visible) { outside.Stop(); return; }
+            Point? p = overlay.Clicked();
+            if (p != null && !InMenu(menu, p.Value)) menu.Close();
+        };
+    }
+
     protected override CreateParams CreateParams
     {
         get
         {
             CreateParams p = base.CreateParams;
+            if (Linux.On) return p;
             p.ExStyle |= 0x80000 | 0x80; // WS_EX_LAYERED(半透明の形)と WS_EX_TOOLWINDOW(Alt+Tabに出さない)
             return p;
         }
@@ -115,6 +191,11 @@ public class Gadget : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        Begin();
+    }
+
+    void Begin()
+    {
         MissedOnce();
         Tick(DateTime.Now);
         tick.Start();
@@ -127,8 +208,8 @@ public class Gadget : Form
         SystemEvents.DisplaySettingsChanged -= Displays;
         SystemEvents.PowerModeChanged -= Power;
         Sound.Stop();
-        tray.Visible = false;
-        tray.Dispose();
+        if (tray != null) { tray.Visible = false; tray.Dispose(); }
+        if (overlay != null) overlay.Dispose();
         Cfg.Save();
         FreeCanvas();
         base.OnFormClosed(e);
@@ -156,16 +237,16 @@ public class Gadget : Form
     public void Open()
     {
         KeepOnScreen();
+        if (Linux.On && overlay.Shown) overlay.Raise();
         Show();
-        BringToFront();
-        Activate();
+        if (!Linux.On) { BringToFront(); Activate(); }
         dirty = true;
     }
 
     // 設定を変えたあとに呼ぶ
     public void Apply()
     {
-        if (TopMost != Cfg.TopMost) TopMost = Cfg.TopMost;
+        if (TopMost != Cfg.TopMost) { TopMost = Cfg.TopMost; if (overlay != null) overlay.Top(Cfg.TopMost); }
         dirty = true;
         Cfg.Save();
         Tick(DateTime.Now);
@@ -220,11 +301,10 @@ public class Gadget : Form
         {
             while (pacing && me == pacer)
             {
-                Stopwatch w = Stopwatch.StartNew();
-                if (Native.DwmFlush() != 0 || w.ElapsedMilliseconds < 2) Thread.Sleep(12);
+                Native.WaitFrame();
                 if (posted) continue; // 前のコマがまだなら、ためずに飛ばす
                 posted = true;
-                try { BeginInvoke((Action)delegate { posted = false; if (Visible && !IsDisposed) Compose(DateTime.Now); if (!motion.Active || !Visible) pacing = false; }); }
+                try { BeginInvoke((Action)delegate { posted = false; if (!IsDisposed && Out) Compose(DateTime.Now); if (!motion.Active || !Out) pacing = false; }); }
                 catch (InvalidOperationException) { posted = pacing = false; } // 終了中
             }
         }) { IsBackground = true }.Start();
@@ -256,6 +336,7 @@ public class Gadget : Form
 
     public void Tick(DateTime now)
     {
+        if (Linux.On) { overlay.Pump(); if (Linux.AskedToShow()) Open(); }
         CheckAlarms(now);
         if (unsaved && !pressed) Cfg.Save();
         unsaved &= pressed;
@@ -267,12 +348,12 @@ public class Gadget : Form
         if (Cfg.HasCalendar && now >= nextCalendar) ReadCalendar();
         if (Cfg.AutoUpdate && now >= nextUpdate && !checking) CheckUpdate(false);
 
-        Point c = Cursor.Position;
+        Point c = Mouse;
         c.Offset(-origin.X, -origin.Y);
-        bool over = Visible && canvas != null && (hover ? new Rectangle(Point.Empty, canvas.Size).Contains(c) : faceArea.Contains(c));
+        bool over = Out && canvas != null && (hover ? new Rectangle(Point.Empty, canvas.Size).Contains(c) : faceArea.Contains(c));
         if (over != hover) { hover = over; dirty = true; }
         Stopwatch cost = Stopwatch.StartNew();
-        if (Visible) Compose(now);
+        if (Out) Compose(now);
         // 1秒で回る針や、数字の動きをなめらかに動かす。大きな時計で描画が重いときは、PCの負担を抑えるため間隔を空ける
         int wait = Mode == Mode.Stopwatch && Watch.Running ? Math.Max(Cfg.Analog ? 15 : 40, Math.Min(100, (int)cost.ElapsedMilliseconds * 3)) : 100;
         if (Math.Abs(tick.Interval - wait) > 5) tick.Interval = wait;
@@ -362,6 +443,7 @@ public class Gadget : Form
     {
         if (canvas != null && canvas.Size == z) return;
         FreeCanvas();
+        if (Linux.On) { canvas = new Bitmap(z.Width, z.Height, PixelFormat.Format32bppPArgb); return; }
         Native.BitmapInfo i = new Native.BitmapInfo { Size = 40, Width = z.Width, Height = -z.Height, Planes = 1, Bits = 32 };
         IntPtr bits;
         dc = Native.CreateCompatibleDC(IntPtr.Zero);
@@ -390,6 +472,16 @@ public class Gadget : Form
         {
             g.Clear(Color.Transparent);
             DrawAll(g, v, lines, z);
+        }
+        if (Linux.On)
+        {
+            BitmapData bits = canvas.LockBits(new Rectangle(Point.Empty, z), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+            overlay.Draw(bits.Scan0, new Rectangle(origin, z), Cfg.Opacity);
+            canvas.UnlockBits(bits);
+            frameKey = key;
+            dirty = false;
+            Frames++;
+            return;
         }
         Native.Pt pos = new Native.Pt { X = origin.X, Y = origin.Y }, size = new Native.Pt { X = z.Width, Y = z.Height }, from = new Native.Pt();
         Native.Blend b = new Native.Blend { Alpha = (byte)(255 * Cfg.Opacity / 100), Format = 1 };
@@ -511,7 +603,7 @@ public class Gadget : Form
         moved = false;
         pressed = true;
         sizing = grip.Contains(e.Location);
-        grab = Cursor.Position;
+        grab = Mouse;
         startSize = Cfg.Size;
         grab.Offset(sizing ? 0 : -Cfg.X, sizing ? 0 : -Cfg.Y);
     }
@@ -519,9 +611,10 @@ public class Gadget : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        Cursor = !hits.Any(x => x.Area.Contains(e.Location)) && grip.Contains(e.Location) ? Cursors.SizeNWSE : Cursors.Default;
+        bool corner = !hits.Any(x => x.Area.Contains(e.Location)) && grip.Contains(e.Location);
+        if (Linux.On) overlay.ResizeCursor(corner || sizing); else Cursor = corner ? Cursors.SizeNWSE : Cursors.Default;
         if (!pressed || Cfg.Locked) return;
-        Point p = Cursor.Position;
+        Point p = Mouse;
         if (sizing)
         {
             SizeF u = Face.Unit;
@@ -563,9 +656,9 @@ public class Gadget : Form
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
-        if (ModifierKeys != Keys.Control || Cfg.Locked) return;
-        Resize2(Cfg.Size + (e.Delta > 0 ? 12 : -12));
+        if (ModifierKeys == Keys.Control) Wheel(e.Delta > 0);
     }
+    void Wheel(bool larger) { if (!Cfg.Locked) Resize2(Cfg.Size + (larger ? 12 : -12)); }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
@@ -574,7 +667,12 @@ public class Gadget : Form
         base.OnFormClosing(e);
     }
     bool quit;
-    public void Quit() { quit = true; Close(); }
+    public void Quit()
+    {
+        quit = true;
+        if (Linux.On) { OnFormClosed(new FormClosedEventArgs(CloseReason.UserClosing)); Application.Exit(); } // 表に出していないフォームは Close では終わらない
+        else Close();
+    }
 
     ToolStripMenuItem Item(string text, Action act, bool check = false)
     {
@@ -618,7 +716,7 @@ public class Gadget : Form
         menu.Items.Add(Item("Googleカレンダー...", delegate { OpenSettings(3); }));
         menu.Items.Add(Item("設定...", delegate { OpenSettings(0); }));
         menu.Items.Add(Item("取扱説明書", OpenManual));
-        if (Visible) menu.Items.Add(Item("隠す(通知領域に残す)", Hide)); else menu.Items.Add(Item("表示する", Open));
+        if (Out) menu.Items.Add(Item(Linux.On ? "隠す(アプリの一覧から開くと戻ります)" : "隠す(通知領域に残す)", Vanish)); else menu.Items.Add(Item("表示する", Open));
         ToolStripMenuItem q = new ToolStripMenuItem("終了");
         q.Click += delegate { Quit(); };
         menu.Items.Add(q);
@@ -720,7 +818,7 @@ public class Gadget : Form
         else Alert("アラーム  " + Clock(t), label, sound, false);
     }
 
-    void Balloon(string text) { tray.ShowBalloonTip(10000, App, text, ToolTipIcon.Info); }
+    void Balloon(string text) { if (Linux.On) Linux.Notify(App, text); else tray.ShowBalloonTip(10000, App, text, ToolTipIcon.Info); }
 
     // once = true は音を1回だけ鳴らす(予定のお知らせ)
     public AlertForm Alert(string head, string text, int sound, bool once)
@@ -847,10 +945,17 @@ public class Gadget : Form
 public static class Program
 {
     [STAThread]
-    public static void Main()
+    public static void Main(string[] a)
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        if (Linux.On)
+        {
+            Linux.Colors();
+            if (!Linux.First(a.Contains("--wait"))) return;
+            using (Gadget g = new Gadget(Config.Load())) { g.Show(); Application.Run(); }
+            return;
+        }
         bool first;
         using (Mutex m = new Mutex(false, "WatchApp", out first))
         using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, "WatchApp.Show"))
