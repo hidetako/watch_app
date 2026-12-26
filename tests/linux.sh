@@ -47,15 +47,15 @@ xdotool mousemove 860 330 click 1 click 1; sleep 1
 is "$(get Analog)" true もう一度で戻る
 
 click 860 330 3; shot menu
-is "$(dot 1200 450)" "#FFFFFF" 右クリックのメニュー
+is "$(dot 1150 452)" "#FFFFFF" 右クリックのメニュー
 click 900 510 1 1.5; shot submenu
-is "$(dot 1200 450)" "#FFFFFF" 下の階層を開いてもメニューは残る
+is "$(dot 1150 452)" "#FFFFFF" 下の階層を開いてもメニューは残る
 click 520 60 1 1
-is "$(dot 1200 450)" "#336699" ほかの画面を押すとメニューが閉じる
+is "$(dot 1150 452)" "#336699" ほかの画面を押すとメニューが閉じる
 click 860 330 3; click 100 700
-is "$(dot 1200 450)" "#336699" 何もない所を押すとメニューが閉じる
+is "$(dot 1150 452)" "#336699" 何もない所を押すとメニューが閉じる
 click 860 330 3; xdotool key Escape; sleep 1
-is "$(dot 1200 450)" "#336699" Escキーでメニューが閉じる
+is "$(dot 1150 452)" "#336699" Escキーでメニューが閉じる
 shot menu-closed
 
 # 1秒のタイマーと、1分以内に鳴るアラームを設定ファイルに入れて起動し直す
@@ -73,7 +73,7 @@ watchapp >> "$work/app.log" 2>&1; sleep 1
 is $(count) 1 二重に起動しない
 click 700 600
 yes '[ "$(dot 1090 60)" != "#336699" ]' ほかの画面を押しても時計は手前に残る
-click 1100 60 3; shot menu2; click 910 446 1 1.5; shot hidden   # 「隠す」
+click 1100 60 3; shot menu2; bottom=$(import -window root -crop 1x600+1000+66 -depth 8 txt:- | grep -i "#FFFFFF" | tail -1 | sed "s/^0,\([0-9]*\):.*/\1/"); click 910 $((66 + bottom - 37)) 1 1.5; shot hidden   # 「隠す」
 is "$(dot 1090 60)" "#336699" メニューの「隠す」で隠れる
 watchapp >> "$work/app.log" 2>&1; sleep 1.5
 yes '[ "$(dot 1090 60)" != "#336699" ]' もう一度起動すると出てくる
