@@ -23,6 +23,7 @@ static class Native
     [DllImport("user32.dll")] static extern bool SystemParametersInfo(int action, int a, ref bool value, int flags);
     // Windowsの設定で「アニメーション効果」が切られていたら動かさない
     public static bool Animations() { bool on = true; return !SystemParametersInfo(0x1042, 0, ref on, 0) || on; }
+    [DllImport("dwmapi.dll")] public static extern int DwmFlush();
     [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
     [DllImport("gdi32.dll")] public static extern IntPtr CreateDIBSection(IntPtr dc, ref BitmapInfo i, int usage, out IntPtr bits, IntPtr section, int offset);
     [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
@@ -205,6 +206,29 @@ public class Gadget : Form
 
     readonly Motion motion = new Motion();
     public bool Moving { get { return motion.Active; } }
+    public int Frames;                  // 描いた回数(自動テスト用)
+    volatile bool pacing, posted;
+    volatile int pacer;
+
+    // 数字が動いている間は、画面の書き換えに合わせて描く。通常のタイマーは間隔が粗く、動きがカクつくため
+    void Pace()
+    {
+        if (pacing) return;
+        pacing = true;
+        int me = ++pacer; // すぐに動き直したとき、前の係が残って二重にならないように
+        new Thread(delegate()
+        {
+            while (pacing && me == pacer)
+            {
+                Stopwatch w = Stopwatch.StartNew();
+                if (Native.DwmFlush() != 0 || w.ElapsedMilliseconds < 2) Thread.Sleep(12);
+                if (posted) continue; // 前のコマがまだなら、ためずに飛ばす
+                posted = true;
+                try { BeginInvoke((Action)delegate { posted = false; if (Visible && !IsDisposed) Compose(DateTime.Now); if (!motion.Active || !Visible) pacing = false; }); }
+                catch (InvalidOperationException) { posted = pacing = false; } // 終了中
+            }
+        }) { IsBackground = true }.Start();
+    }
     public static bool WindowsAnimations { get { return Native.Animations(); } }
     readonly Stopwatch clock = Stopwatch.StartNew();
     Point origin;       // ウィンドウの左上
@@ -250,7 +274,7 @@ public class Gadget : Form
         Stopwatch cost = Stopwatch.StartNew();
         if (Visible) Compose(now);
         // 1秒で回る針や、数字の動きをなめらかに動かす。大きな時計で描画が重いときは、PCの負担を抑えるため間隔を空ける
-        int wait = motion.Active || Mode == Mode.Stopwatch && Watch.Running ? Math.Max(Cfg.Analog || motion.Active ? 15 : 40, Math.Min(100, (int)cost.ElapsedMilliseconds * 3)) : 100;
+        int wait = Mode == Mode.Stopwatch && Watch.Running ? Math.Max(Cfg.Analog ? 15 : 40, Math.Min(100, (int)cost.ElapsedMilliseconds * 3)) : 100;
         if (Math.Abs(tick.Interval - wait) > 5) tick.Interval = wait;
     }
 
@@ -356,6 +380,7 @@ public class Gadget : Form
         v.Motion = motion;
         motion.Update(d == null || !(Motion.Force || Native.Animations()) ? MotionKind.None : d.Moves, v, clock.Elapsed.TotalSeconds);
         dirty |= motion.Active;
+        if (motion.Active) Pace();
         string key = v.Main + v.Sec + v.Caption + v.ShortDate + v.Mode + now.Minute + (Cfg.Seconds ? now.Second : 0) + v.Running + string.Join("\n", lines);
         if (!dirty && key == frameKey) return;
         Size z = Measure();
@@ -371,6 +396,7 @@ public class Gadget : Form
         if (!Native.UpdateLayeredWindow(Handle, IntPtr.Zero, ref pos, ref size, dc, ref from, 0, ref b, 2)) return; // 画面ロック中などは次の回に描く
         frameKey = key;
         dirty = false;
+        Frames++;
     }
 
     void DrawAll(Graphics g, View v, List<string> lines, Size z)
