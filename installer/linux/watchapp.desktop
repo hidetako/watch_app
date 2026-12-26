@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=時計ガジェット
+Comment=デスクトップの時計、タイマー、ストップウォッチ、アラーム
+Exec=watchapp
+Icon=watchapp
+Terminal=false
+Categories=Utility;Clock;

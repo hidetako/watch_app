@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("時計ガジェット")]
 [assembly: AssemblyCompany("安藤病院")]
 [assembly: AssemblyCopyright("© 2026 安藤病院")]
-[assembly: AssemblyVersion("1.0.9.0")]
-[assembly: AssemblyFileVersion("1.0.9.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyFileVersion("1.1.1.0")]
 
 public class AlarmItem
 {
@@ -132,9 +132,10 @@ public static class Startup
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
     public static bool On
     {
-        get { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Key)) return k != null && k.GetValue("WatchApp") != null; }
+        get { if (Linux.On) return Linux.Startup; using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Key)) return k != null && k.GetValue("WatchApp") != null; }
         set
         {
+            if (Linux.On) { Linux.Startup = value; return; }
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Key))
                 if (value) k.SetValue("WatchApp", "\"" + Assembly.GetExecutingAssembly().Location + "\"");
                 else k.DeleteValue("WatchApp", false);
@@ -204,6 +205,7 @@ public static class Sound
     public static void Play(int kind, int volume, bool loop)
     {
         Stop();
+        if (Linux.On) { Linux.Play(Wave(kind, volume), loop); return; }
         player = new SoundPlayer(new MemoryStream(Wave(kind, volume)));
         if (loop) player.PlayLooping(); else player.Play();
     }
@@ -211,6 +213,7 @@ public static class Sound
     public static void Stop()
     {
         testing = false;
+        if (Linux.On) Linux.StopSound();
         if (player == null) return;
         player.Stop();
         player.Dispose();
@@ -251,13 +254,15 @@ public static class Updater
         }
     }
 
-    // latest.json: {"version":"1.2.3","sha256":"..."}
+    // latest.json: {"version":"1.2.3","sha256":"...","linux":"..."}  linux はLinux用パッケージのハッシュ値
     public static ReleaseInfo Parse(string json)
     {
         Dictionary<string, object> d = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(json);
-        string version = (string)d["version"], hash = (string)d["sha256"];
+        object hashValue;
+        d.TryGetValue(Linux.On ? "linux" : "sha256", out hashValue);
+        string version = (string)d["version"], hash = hashValue as string ?? "";
         if (!Regex.IsMatch(version, @"^[0-9]+\.[0-9]+\.[0-9]+\z") || !Regex.IsMatch(hash, @"^[0-9a-f]{64}\z")) throw new Exception("更新情報の形式が正しくありません。");
-        return new ReleaseInfo { Version = new Version(version), Sha256 = hash, Url = Repo + "download/v" + version + "/WatchApp-Setup-" + version + ".exe" };
+        return new ReleaseInfo { Version = new Version(version), Sha256 = hash, Url = Repo + "download/v" + version + (Linux.On ? "/watchapp_" + version + "_all.deb" : "/WatchApp-Setup-" + version + ".exe") };
     }
 
     static HttpWebResponse Get(string url)
@@ -279,7 +284,7 @@ public static class Updater
     public static string Download(ReleaseInfo r)
     {
         Directory.CreateDirectory(Folder);
-        string file = Path.Combine(Folder, "WatchApp-Setup.exe");
+        string file = Path.Combine(Folder, Linux.On ? "watchapp.deb" : "WatchApp-Setup.exe");
         using (HttpWebResponse p = Get(r.Url))
         using (Stream i = p.GetResponseStream())
         using (FileStream o = File.Create(file))
@@ -298,6 +303,7 @@ public static class Updater
 
     public static Process Install(string file, bool quiet)
     {
+        if (Linux.On) return Linux.Install(file);
         return Process.Start(new ProcessStartInfo(file, (quiet ? "/VERYSILENT" : "/SILENT") + " /SUPPRESSMSGBOXES /NORESTART /relaunch=1") { UseShellExecute = false });
     }
 
