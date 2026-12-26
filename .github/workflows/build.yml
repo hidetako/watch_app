@@ -2,6 +2,8 @@ name: build
 on:
   push:
     branches: [main]
+  # Pull Request では組み立てとテストだけ行い、署名も公開もしない
+  pull_request:
   workflow_dispatch:
     inputs:
       release:
@@ -78,8 +80,14 @@ jobs:
   build:
     needs: linux-test
     runs-on: windows-latest
+    timeout-minutes: 30
     permissions:
       contents: write
+      id-token: write   # 署名用の Azure ログイン(OIDC)
+    # 署名できるのは signing 環境だけ。確認前のコードに署名しないよう、Pull Request では入らない
+    environment: ${{ github.event_name != 'pull_request' && 'signing' || '' }}
+    env:
+      DO_SIGN: ${{ github.event_name != 'pull_request' }}
     defaults:
       run:
         shell: pwsh
@@ -87,6 +95,22 @@ jobs:
       - uses: actions/checkout@v7
       - name: Japanese time zone
         run: tzutil /s "Tokyo Standard Time"
+      # ---- 発行元の署名(Azure Artifact Signing)。鍵は使わない ----
+      - uses: actions/setup-dotnet@v4
+        if: env.DO_SIGN == 'true'
+        with:
+          dotnet-version: "10.0.x"
+      - name: Azure にログイン(署名用)
+        if: env.DO_SIGN == 'true'
+        uses: azure/login@v2
+        with:
+          # どれも登録の番号で、鍵ではない
+          client-id: 7d21baee-e240-4f02-9100-036b0955a037
+          tenant-id: 22bc728f-532a-4e97-bd16-5c05de6ebdeb
+          subscription-id: 9c006eb8-16ad-45bd-94d2-290ef794c654
+      - name: 署名の道具をそろえる
+        if: env.DO_SIGN == 'true'
+        run: ./.github/scripts/signing-setup.ps1
       - name: Build
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -95,6 +119,9 @@ jobs:
           cmd /c build.bat ci
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (-not $env:GOOGLE_CLIENT_ID) { '::warning::Google login is not registered yet' }
+      - name: Sign the app
+        # 署名したものをインストーラーに入れる。道具が無いとき(Pull Request)は何もしない
+        run: ./.github/scripts/sign-files.ps1 bin\WatchApp.exe
       - name: Build tests
         run: |
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /main:Tests /win32icon:src\app.ico /out:bin\Tests.exe $env:REFS.Split(' ') tests\Tests.cs src\*.cs
@@ -114,8 +141,12 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          & $iscc installer\WatchApp.iss
-          exit $LASTEXITCODE
+          # 署名の道具があれば、インストーラーとアンインストーラーにも署名させる
+          $signArgs = @()
+          if ($env:ISCC_SIGN) { $signArgs = @($env:ISCC_SIGN, '/DSignToolName=artifactsign') }
+          & $iscc @signArgs installer\WatchApp.iss
+          if ($LASTEXITCODE) { throw 'ISCC failed' }
+          ./.github/scripts/sign-files.ps1 -VerifyOnly (Get-Item dist\WatchApp-Setup-*.exe).FullName
       - name: Install, update and uninstall
         run: |
           $setup = (Get-Item dist\WatchApp-Setup-*.exe).FullName
@@ -132,6 +163,8 @@ jobs:
           if (-not (Startup)) { throw 'startup was not registered' }
           $info = (Get-Item "$app\WatchApp.exe").VersionInfo
           if ($info.CompanyName -ne '安藤病院' -or (Get-Item $setup).VersionInfo.CompanyName.Trim() -ne '安藤病院') { throw 'publisher is missing' }
+          # インストールされた本体とアンインストーラーにも、有効な署名が付いている
+          if ($env:DO_SIGN -eq 'true') { ./.github/scripts/sign-files.ps1 -VerifyOnly "$app\WatchApp.exe" "$app\unins000.exe" }
           # 起動時に開く設定を切り、動いている状態で更新する
           Remove-ItemProperty $run -Name WatchApp
           Start-Process "$app\WatchApp.exe"; Start-Sleep 5
@@ -171,6 +204,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $setup = Get-Item dist\WatchApp-Setup-*.exe
+          # 署名が正しくなければ、ここで公開を止める。ハッシュ値は署名のあとのファイルから作る
+          if (-not $env:SIGNTOOL) { throw '署名の道具がないので公開しません' }
+          ./.github/scripts/sign-files.ps1 -VerifyOnly $setup.FullName bin\WatchApp.exe
           $tag = 'v' + ($setup.BaseName -replace '^WatchApp-Setup-', '')
           # アプリの自動更新が読むファイル
           $deb = Get-Item "linux\dist\watchapp_$($tag.Substring(1))_all.deb"
@@ -182,6 +218,8 @@ jobs:
     needs: build
     if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main'
     runs-on: windows-latest
+    permissions:
+      contents: read
     defaults:
       run:
         shell: pwsh
@@ -200,6 +238,11 @@ jobs:
           for ($i = 0; $i -lt 36; $i++) {
             Start-Sleep 5
             $v = (Get-Item "$app\WatchApp.exe").VersionInfo.FileVersion
-            if ($v -eq $want -and (Get-Process WatchApp -ErrorAction SilentlyContinue)) { "updated to $v"; exit 0 }
+            if ($v -eq $want -and (Get-Process WatchApp -ErrorAction SilentlyContinue)) {
+              $s = Get-AuthenticodeSignature "$app\WatchApp.exe"
+              "updated to $v / signature: $($s.Status) / timestamp: $([bool]$s.TimeStamperCertificate)"
+              if ($s.Status -ne 'Valid') { throw 'the updated app is not signed' }
+              exit 0
+            }
           }
           throw "still $v"
