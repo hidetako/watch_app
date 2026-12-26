@@ -91,6 +91,7 @@ public class Gadget : Form
         {
             overlay = new Overlay(App, delegate { Later(overlay.Pump); });
             overlay.Top(Cfg.TopMost);
+            menu.Font = new Font("Noto Sans CJK JP", 10);
             Listen();
         }
         else
@@ -952,6 +953,7 @@ public static class Program
         if (Linux.On)
         {
             Linux.Colors();
+            Linux.Certificates();
             if (!Linux.First(a.Contains("--wait"))) return;
             using (Gadget g = new Gadget(Config.Load())) { g.Show(); Application.Run(); }
             return;

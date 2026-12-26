@@ -31,6 +31,7 @@ public static class Tests
     public static int Main(string[] a)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (Linux.On) Linux.Certificates();
         Config.Folder = Path.Combine(Path.GetTempPath(), "WatchAppTest" + Process.GetCurrentProcess().Id);
         if (a[0] == "logic") { Logic(); GoogleLogic(); }
         else if (a[0] == "gui") Gui(a[1]);

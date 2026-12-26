@@ -75,6 +75,41 @@ public static class Linux
             }
     }
 
+    static HashSet<string> installed;
+    public static bool HasFont(string name)
+    {
+        if (installed == null)
+            using (System.Drawing.Text.InstalledFontCollection c = new System.Drawing.Text.InstalledFontCollection()) installed = new HashSet<string>(c.Families.Select(f => f.Name));
+        return installed.Contains(name);
+    }
+
+    // Monoは通信相手を確かめるための証明書を自分で持つ。用意されていない環境(Ubuntu 26.04など)では、OSの証明書を利用者の分として読み込む
+    public static void Certificates()
+    {
+        const string source = "/etc/ssl/certs/ca-certificates.crt";
+        string machine = "/usr/share/.mono/certs/Trust", stamp = Path.Combine(Config.Folder, "certificates");
+        if (Directory.Exists(machine) && Directory.EnumerateFiles(machine).Any() || !File.Exists(source)) return;
+        if (File.Exists(stamp) && File.GetLastWriteTimeUtc(stamp) >= File.GetLastWriteTimeUtc(source)) return;
+        // Monoの版によって使う置き場所が2つあるので、両方に入れる(cert-sync コマンドと同じ)
+        System.Reflection.Assembly mono = System.Reflection.Assembly.Load("Mono.Security, Version=4.0.0.0, Culture=neutral, PublicKeyToken=0738eb9f132ed756");
+        Type manager = mono.GetType("Mono.Security.X509.X509StoreManager"), certificate = mono.GetType("Mono.Security.X509.X509Certificate");
+        List<object> stores = new List<object>();
+        foreach (string name in new[] { "CurrentUser", "NewCurrentUser" })
+        {
+            System.Reflection.PropertyInfo p = manager.GetProperty(name);
+            if (p != null) { object m = p.GetValue(null, null); stores.Add(m.GetType().GetProperty("TrustedRoot").GetValue(m, null)); }
+        }
+        foreach (string part in File.ReadAllText(source).Split(new[] { "-----BEGIN CERTIFICATE-----" }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            int end = part.IndexOf("-----END", StringComparison.Ordinal);
+            if (end <= 0) continue;
+            object c = Activator.CreateInstance(certificate, new object[] { Convert.FromBase64String(part.Substring(0, end)) });
+            foreach (object store in stores) store.GetType().GetMethod("Import", new[] { certificate }).Invoke(store, new[] { c });
+        }
+        Directory.CreateDirectory(Config.Folder);
+        File.WriteAllText(stamp, "");
+    }
+
     static string Quote(string s) { return "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""; }
 
     public static Process Start(string name, params string[] arguments)

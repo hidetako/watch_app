@@ -42,6 +42,7 @@ public static class Draw
         if (families.TryGetValue(names[0], out f)) return f;
         foreach (string n in names)
         {
+            if (Linux.On && !Linux.HasFont(n)) continue; // ない書体を頼むと、環境によって違う書体になるため
             try { f = new FontFamily(n); break; }
             catch (ArgumentException) { }
         }
