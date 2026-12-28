@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 
 public class CalEvent
@@ -14,8 +15,103 @@ public class CalEvent
     public bool AllDay;
 }
 
+// 読み込みの回数を減らすように、相手側に言われた(エラー 429 など)
+public class BusyException : Exception
+{
+    public readonly TimeSpan After; // 相手が指定した待ち時間。なければ 0
+
+    public BusyException(string after) : base("読み込みの回数が多いため、相手側で一時的に止められています(エラー 429)。時間をおいてもう一度お試しください。")
+    {
+        int seconds;
+        DateTime until;
+        if (int.TryParse(after, out seconds)) After = TimeSpan.FromSeconds(Math.Max(0, Math.Min(86400, seconds)));
+        else if (DateTime.TryParse(after, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out until))
+            After = TimeSpan.FromSeconds(Math.Max(0, Math.Min(86400, (until - DateTime.UtcNow).TotalSeconds)));
+    }
+}
+
+// 取り込むカレンダー1つ分。いつ読みに行くかと、前に読めた予定を持つ
+public class CalSource
+{
+    public static readonly TimeSpan Every = TimeSpan.FromMinutes(30);
+    static readonly Random random = new Random();
+
+    public string Key, Name, Error = "";
+    public Func<List<CalEvent>> Fetch;          // 相手から読む
+    public delegate List<CalEvent> Kept(out DateTime read);
+    public Kept Cache;                          // 前回の控えから読む。なければ null を返す
+    public List<CalEvent> Events;
+    public DateTime Read, Tried, Next;          // 最後に読めた時刻、最後に試した時刻、次に読む時刻
+    int busy;                                   // 続けて断られた回数
+
+    // 手動のときはすぐに読む。ただし断られている間は、10分に1回まで
+    public bool Due(DateTime now, bool manual)
+    {
+        return now >= Next || manual && (busy == 0 || now - Tried >= TimeSpan.FromMinutes(10));
+    }
+
+    // 何台ものPCが同じ時刻に読みに行かないように、少しずらす
+    static TimeSpan About(TimeSpan t) { lock (random) return TimeSpan.FromTicks((long)(t.Ticks * (.85 + random.NextDouble() * .3))); }
+
+    // 控えから読めたとき。前に読んだ時刻から数えて、次に読む時刻を決める
+    public void Restored(List<CalEvent> e, DateTime read) { Events = e; Read = read; Next = read + About(Every); }
+
+    public void Done(DateTime now, List<CalEvent> e, Exception x)
+    {
+        Tried = now;
+        if (x == null) { Events = e; Read = now; busy = 0; Error = ""; Next = now + About(Every); return; }
+        BusyException b = x as BusyException;
+        if (b == null) { Error = x.Message; Next = now.AddMinutes(10); return; }
+        // 断られるたびに、待つ時間を 1、2、4、6時間と延ばす
+        TimeSpan wait = TimeSpan.FromHours(Math.Min(6, 1 << Math.Min(busy++, 3)));
+        Next = now + About(wait);
+        if (Next < now + b.After) Next = now + b.After;
+        Error = "読み込みの回数が多いため、相手側で一時的に止められています。" + Next.ToString("M/d H:mm") + " ごろに自動で読み直します。" + (Events == null ? "" : "それまでは、前に読んだ予定を表示します。");
+    }
+}
+
 public static class ICal
 {
+    // ---- 前回の控え。URLと同じ方法で暗号化して保存する ----
+
+    static string Folder { get { return Path.Combine(Config.Folder, "calendar"); } }
+
+    static string CacheFile(string url)
+    {
+        using (SHA256 h = SHA256.Create()) return Path.Combine(Folder, BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(url)), 0, 12).Replace("-", "").ToLowerInvariant());
+    }
+
+    public static string Fetch(string url)
+    {
+        string text = Download(url);
+        Read(text, DateTime.Today, DateTime.Today.AddDays(1)); // カレンダーとして読めないものは控えにしない
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(CacheFile(url), Feed.Lock(text));
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return text;
+    }
+
+    public static string Cached(string url, out DateTime read)
+    {
+        string file = CacheFile(url);
+        read = File.GetLastWriteTime(file);
+        if (!File.Exists(file) || read > DateTime.Now) return null;
+        try { return Feed.Open(File.ReadAllText(file)); }
+        catch (Exception) { return null; } // 壊れた控えは使わない
+    }
+
+    // 使わなくなったカレンダーの控えを消す
+    public static void Keep(IEnumerable<string> urls)
+    {
+        if (!Directory.Exists(Folder)) return;
+        HashSet<string> keep = new HashSet<string>(urls.Select(CacheFile));
+        foreach (string f in Directory.GetFiles(Folder)) if (!keep.Contains(f)) try { File.Delete(f); } catch (IOException) { }
+    }
+
     class Prop
     {
         public string Name, Value;
@@ -356,7 +452,9 @@ public static class ICal
             HttpWebResponse p = e.Response as HttpWebResponse;
             if (p == null) throw new Exception("カレンダーに接続できません。インターネットへの接続を確認してください。");
             int code = (int)p.StatusCode;
+            string after = p.Headers["Retry-After"];
             p.Close();
+            if (code == 429 || code == 503) throw new BusyException(after);
             throw new Exception(code == 404 || code == 403 ? "カレンダーが見つかりません。URLが正しいか、リセットされていないか確認してください。" : "カレンダーを取得できません(エラー " + code + ")。");
         }
     }

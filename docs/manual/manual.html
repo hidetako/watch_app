@@ -8,7 +8,7 @@ p{margin:1.5mm 0}ol,ul{margin:1.5mm 0;padding-left:6.5mm}li{margin:.5mm 0;break-
 table{border-collapse:collapse;width:100%;margin:2mm 0;font-size:10.5pt;line-height:1.5}th,td{border:.6pt solid #999;padding:1.1mm 2.5mm;text-align:left;vertical-align:top}th{background:#e9eff5;white-space:nowrap}tr{break-inside:avoid}td:first-child{white-space:nowrap}
 .row{display:flex;gap:7mm;align-items:flex-start;break-inside:avoid}.row>div{flex:1}
 figure{margin:0;flex:none;break-inside:avoid}img{display:block}figcaption{font-size:9pt;color:#555;margin-top:1mm}.pb{break-before:page}</style>
-<h1>時計ガジェット 取扱説明書</h1><p class="sub">Windows・Linux用 デスクトップ時計　／　v1.1.1　2026年12月28日　／　発行: 安藤病院</p>
+<h1>時計ガジェット 取扱説明書</h1><p class="sub">Windows・Linux用 デスクトップ時計　／　v1.1.2　2026年12月28日　／　発行: 安藤病院</p>
 <p>デスクトップに置いておく時計です。アナログ15種類・デジタル15種類のデザインから選べ、タイマー、ストップウォッチ、アラーム、Googleカレンダーの予定表示が使えます。</p>
 <div class="warn"><b class="t">使う前にお読みください</b><ul>
 <li>PCの電源が切れているとき、スリープ中、アプリを終了しているときは、アラームもタイマーも鳴りません。</li>
@@ -51,9 +51,9 @@ figure{margin:0;flex:none;break-inside:avoid}img{display:block}figcaption{font-s
 <li>「カレンダーの統合」にある「iCal形式の非公開URL」をコピーします。</li>
 <li>時計の画面に戻って貼り付け、「追加」を押します。複数のカレンダーを追加できます。</li></ol></div></div>
 <div class="warn"><b class="t">非公開URLの扱い</b><ul><li>このURLを知っている人は、誰でもそのカレンダーの予定を読めます。メールなどで他の人に送らないでください。</li>
-<li>アプリは暗号化してこのPCだけに保存します。もれたおそれがあるときは、Googleカレンダーの同じ画面でURLをリセットしてください。</li>
+<li>アプリは、URLと読み込んだ予定を暗号化してこのPCだけに保存します。もれたおそれがあるときは、Googleカレンダーの同じ画面でURLをリセットしてください。</li>
 <li>予定の名前がデスクトップに出ます。人に見える画面では、出す予定の数を0にしてください。</li></ul></div>
-<ul><li>7日先までの予定を10分ごとに読み直します。Google側の都合で、変更の反映が遅れることがあります。</li>
+<ul><li>7日先までの予定を、およそ30分ごとに読み直します。すぐに反映したいときは「今すぐ読み直す」を押してください。Google側の都合で、変更の反映が遅れることがあります。</li>
 <li>予定の前に音と画面で知らせます（終日の予定は除く）。何分前に知らせるかは同じ画面で選べます。</li>
 <li>取り込みは表示だけです。このアプリからGoogleカレンダーの予定は変えられません。</li>
 <li>病院などの組織のアカウントでは、管理者の設定で非公開URLが出ないことがあります。</li></ul>
@@ -63,6 +63,7 @@ figure{margin:0;flex:none;break-inside:avoid}img{display:block}figcaption{font-s
 <tr><th>症状</th><th>対処</th></tr>
 <tr><td>時計が見当たらない</td><td>通知領域のアイコンを押すか、スタートメニューの「時計ガジェット」をもう一度開きます</td></tr>
 <tr><td>動かせない・大きさを変えられない</td><td>右クリック→「位置と大きさを固定」のチェックを外します</td></tr>
+<tr><td>「一時的に止められています」と出る</td><td>読み込みの回数が多いと、Google側が一時的に断ることがあります。時計は待つ時間を延ばして、自動で読み直します。それまでは前に読んだ予定を表示します</td></tr>
 <tr><td>予定が出ない</td><td>「設定」→「カレンダー」の下の欄に理由が出ます。URLの末尾が .ics か確かめます</td></tr>
 <tr><td>アンインストールしたい</td><td>時計を終了してから、Windowsの「設定」→「アプリ」で「時計ガジェット」を削除します</td></tr></table>
 

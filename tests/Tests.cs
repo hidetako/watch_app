@@ -116,6 +116,51 @@ public static class Tests
             Is(BitConverter.ToInt32(w1, 40) == w1.Length - 44 && peak > 9000 && clip < 20, true, "音 " + Sound.Names[i] + " " + (w1.Length - 44) / 44100.0 + "秒 最大" + peak);
         }
         Is(Draw.KanjiText("2026年12月25日 10月20日 1月9日"), "二〇二六年十二月二十五日 十月二十日 一月九日", "漢数字の日付");
+        // カレンダーを読む間隔
+        DateTime t0 = D("2026-12-28 17:58");
+        CalSource cs = new CalSource { Name = "x" };
+        Is(cs.Due(t0, false), true, "カレンダー: 最初は読む");
+        cs.Done(t0, new List<CalEvent>(), null);
+        Is(cs.Due(t0.AddMinutes(25), false) + " " + cs.Due(t0.AddMinutes(35), false) + " " + cs.Due(t0.AddMinutes(1), true), "False True True", "カレンダー: 約30分ごと。手動ならすぐ");
+        DateTime t9 = t0; List<double> waits = new List<double>();
+        for (int i = 0; i < 6; i++) { cs.Done(t9, null, new BusyException(null)); waits.Add((cs.Next - t9).TotalHours); t9 = cs.Next; }
+        Is(waits[0] > .8 && waits[0] < 1.2 && waits[1] > 1.6 && waits[1] < 2.4 && waits[2] > 3.3 && waits[5] < 7, true, "カレンダー: 429のたびに待ち時間を延ばす");
+        Is(cs.Events != null && cs.Error.Contains("自動で読み直します"), true, "カレンダー: 429でも前の予定を残す");
+        Is(cs.Due(cs.Tried.AddMinutes(5), true) + " " + cs.Due(cs.Tried.AddMinutes(11), true), "False True", "カレンダー: 断られている間の手動は10分に1回まで");
+        cs.Done(t9, new List<CalEvent>(), null); cs.Done(t9, null, new BusyException("18000"));
+        Is((cs.Next - t9).TotalHours >= 5, true, "カレンダー: 相手が指定した時間は待つ");
+        // 実際の通信で429を受ける
+        int port; { System.Net.Sockets.TcpListener l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port; l.Stop(); }
+        using (System.Net.HttpListener web = new System.Net.HttpListener())
+        {
+            web.Prefixes.Add("http://localhost:" + port + "/"); web.Start();
+            int hits = 0; bool refuse = false;
+            new System.Threading.Thread(delegate()
+            {
+                try
+                {
+                    while (true)
+                    {
+                        System.Net.HttpListenerContext x = web.GetContext(); hits++;
+                        byte[] b = Encoding.UTF8.GetBytes("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n");
+                        if (refuse) { x.Response.StatusCode = 429; x.Response.AddHeader("Retry-After", "7200"); } else x.Response.OutputStream.Write(b, 0, b.Length);
+                        x.Response.Close();
+                    }
+                }
+                catch (Exception) { }
+            }) { IsBackground = true }.Start();
+            string url = "http://localhost:" + port + "/a.ics"; DateTime when;
+            Is(ICal.Cached(url, out when) == null, true, "カレンダー: 控えなし");
+            ICal.Fetch(url);
+            Is(ICal.Cached(url, out when), "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", "カレンダー: 読めたら控えを残す");
+            Is(File.ReadAllText(Directory.GetFiles(Path.Combine(Config.Folder, "calendar"))[0]).Contains("VCALENDAR"), false, "カレンダー: 控えは暗号化する");
+            refuse = true; TimeSpan after = TimeSpan.Zero;
+            try { ICal.Fetch(url); } catch (BusyException b) { after = b.After; }
+            Is(after.TotalSeconds, 7200.0, "カレンダー: 429と待ち時間を読み取る");
+            Is(ICal.Cached(url, out when) != null && hits == 2, true, "カレンダー: 断られても控えは残る");
+            ICal.Keep(new string[0]);
+            Is(ICal.Cached(url, out when) == null, true, "カレンダー: 外したカレンダーの控えは消す");
+        }
         // 数字の動き
         Motion mo = new Motion();
         Func<string, string, View> show = (m, s) => new View { Main = m, Sec = s, Now = D("2026-12-25 14:08") };

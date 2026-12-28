@@ -836,51 +836,103 @@ public class Gadget : Form
 
     // ---- カレンダー ----
 
-    public void ReadCalendar()
+    List<CalSource> sources = new List<CalSource>();
+    bool readAgain;
+
+    // 設定にあるカレンダーと一覧を合わせる。前からあるものは、読めた予定と待ち時間を引き継ぐ
+    void SyncSources()
     {
-        if (reading) { nextCalendar = DateTime.MinValue; return; }
-        reading = true;
-        nextCalendar = DateTime.Now.AddMinutes(10);
-        int revision = calendarRevision;
-        List<Feed> feeds = Cfg.Feeds.ToList();
+        List<CalSource> now = new List<CalSource>();
+        foreach (Feed f in Cfg.Feeds)
+        {
+            Feed x = f;
+            now.Add(new CalSource
+            {
+                Key = f.Secret, Name = f.Name,
+                Fetch = () => ICal.Read(ICal.Fetch(x.Url()), DateTime.Today, DateTime.Today.AddDays(8))
+            });
+            now[now.Count - 1].Cache = delegate(out DateTime read)
+            {
+                string t = ICal.Cached(x.Url(), out read);
+                return t == null ? null : ICal.Read(t, DateTime.Today, DateTime.Today.AddDays(8));
+            };
+        }
         GoogleAccount google = Cfg.Google;
-        List<GoogleCalendar> shared = google == null ? new List<GoogleCalendar>() : google.Calendars.ToList();
-        List<CalEvent> all = new List<CalEvent>();
-        List<string> errors = new List<string>();
+        if (google != null) foreach (GoogleCalendar c in google.Calendars)
+        {
+            string id = c.Id;
+            now.Add(new CalSource { Key = "google:" + id, Name = c.Name, Fetch = () => Google.Events(Feed.Open(google.Secret), id, DateTime.Today, DateTime.Today.AddDays(8)) });
+        }
+        for (int i = 0; i < now.Count; i++)
+        {
+            CalSource old = sources.FirstOrDefault(s => s.Key == now[i].Key);
+            if (old == null) continue;
+            old.Name = now[i].Name;
+            old.Fetch = now[i].Fetch;
+            now[i] = old;
+        }
+        sources = now;
+    }
+
+    public void ReadCalendar(bool manual = false)
+    {
+        if (reading) { readAgain = true; return; }
+        SyncSources();
+        DateTime start = DateTime.Now;
+        List<CalSource> due = sources.Where(s => s.Due(start, manual)).ToList();
+        if (due.Count == 0) { ShowCalendar(); return; }
+        reading = true;
+        List<Action> results = new List<Action>(); // 結果は画面のスレッドで入れる
         Background(delegate
         {
-            foreach (Feed f in feeds)
+            foreach (CalSource s in due)
             {
-                try { all.AddRange(ICal.Read(ICal.Download(f.Url()), DateTime.Today, DateTime.Today.AddDays(8))); }
-                catch (Exception e) { errors.Add(f.Name + ": " + e.Message); }
-            }
-            foreach (GoogleCalendar c in shared)
-            {
-                try { all.AddRange(Google.Events(Feed.Open(google.Secret), c.Id, DateTime.Today, DateTime.Today.AddDays(8))); }
-                catch (Exception e) { errors.Add(c.Name + ": " + e.Message); }
+                CalSource x = s;
+                try
+                {
+                    if (x.Events == null && x.Cache != null)
+                    {
+                        DateTime read;
+                        List<CalEvent> kept = x.Cache(out read);
+                        if (kept != null)
+                        {
+                            results.Add(delegate { x.Restored(kept, read); });
+                            if (!manual && DateTime.Now - read < CalSource.Every) continue; // 起動し直しただけなら、読みに行かない
+                        }
+                    }
+                    List<CalEvent> e = x.Fetch();
+                    results.Add(delegate { x.Done(DateTime.Now, e, null); });
+                }
+                catch (Exception e) { results.Add(delegate { x.Done(DateTime.Now, null, e); }); }
             }
         }, delegate
         {
             reading = false;
-            if (revision != calendarRevision) { nextCalendar = DateTime.MinValue; return; } // 読んでいる間に選び直された
-            // 一部でも失敗したときは、前に読めた予定を消さない
-            if (errors.Count == 0 || Schedule.Count == 0) Schedule = ICal.Sort(all.GroupBy(x => x.Start.Ticks + "|" + x.End.Ticks + "|" + x.Title).Select(x => x.First())); // 複数のカレンダーにある同じ予定は1つにまとめる
-            if (errors.Count < feeds.Count + shared.Count) CalendarRead = DateTime.Now;
-            CalendarStatus = errors.Count > 0 ? string.Join("\r\n", errors) : "";
-            dirty = true;
-            if (settings != null && !settings.IsDisposed) settings.ShowCalendarStatus();
+            foreach (Action a in results) a();
+            ShowCalendar();
+            if (readAgain) { readAgain = false; ReadCalendar(); } // 読んでいる間に選び直された
         });
     }
 
-    int calendarRevision;
+    // 読めた予定をまとめて表示に使う。読めなかったカレンダーは、前に読めた予定を使う
+    void ShowCalendar()
+    {
+        List<CalSource> read = sources.Where(s => s.Events != null).ToList();
+        Schedule = ICal.Sort(read.SelectMany(s => s.Events).GroupBy(x => x.Start.Ticks + "|" + x.End.Ticks + "|" + x.Title).Select(x => x.First())); // 複数のカレンダーにある同じ予定は1つにまとめる
+        CalendarRead = read.Count == 0 ? DateTime.MinValue : read.Min(s => s.Read);
+        CalendarStatus = string.Join("\r\n", sources.Where(s => s.Error.Length > 0).Select(s => s.Name + ": " + s.Error));
+        nextCalendar = sources.Count == 0 ? DateTime.MaxValue : sources.Min(s => s.Next);
+        dirty = true;
+        if (settings != null && !settings.IsDisposed) settings.ShowCalendarStatus();
+    }
+
     public void FeedsChanged()
     {
-        calendarRevision++;
-        Schedule = new List<CalEvent>();
-        CalendarStatus = "";
-        CalendarRead = DateTime.MinValue;
         Cfg.Save();
-        dirty = true;
+        SyncSources();
+        try { ICal.Keep(Cfg.Feeds.Select(f => f.Url())); }
+        catch (Exception) { } // 控えの掃除は、できなくても困らない
+        ShowCalendar();
         if (Cfg.HasCalendar) ReadCalendar();
     }
 
