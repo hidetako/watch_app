@@ -159,7 +159,7 @@ public class SettingsForm : Form
         Check(p, "24時間表示(デジタル)", 20, y += 32, cfg.Hour24, b => cfg.Hour24 = b);
         Check(p, "日付を表示", 20, y += 32, cfg.Date, b => cfg.Date = b);
         Check(p, Linux.On ? "PCの起動時に自動で開く" : "Windowsの起動時に自動で開く", 20, y += 32, Startup.On, b => Startup.On = b);
-        UI.Label(p, "時計の右下の角を引く、または Ctrl キーを押しながらマウスのホイールを回しても、大きさを変えられます。\r\n時計をダブルクリックすると、アナログとデジタルが入れ替わります。", 20, y + 44, 610, 70);
+        UI.Label(p, "時計の左下の角を引く、または Ctrl キーを押しながらマウスのホイールを回しても、大きさを変えられます。右上の角の位置は変わりません。\r\n時計をダブルクリックすると、アナログとデジタルが入れ替わります。", 20, y + 44, 610, 70);
     }
 
     void AlarmPage(TabPage p)

@@ -41,6 +41,7 @@ xdotool mousemove 1126 90 mousedown 1; for i in 1 2 3 4 5; do xdotool mousemove 
 is "$(get X),$(get Y)" "716,224" マウスで動かす
 xdotool mousemove 826 330 keydown ctrl; for i in 1 2 3 4 5; do xdotool click 4; sleep .1; done; xdotool keyup ctrl; sleep 1; xdotool mousemove 300 600; sleep 1
 is "$(get Size)" 280 "Ctrlとホイールで大きくする"
+is "$(get X),$(get Y)" "656,224" 大きくしても右上の角は動かない
 xdotool mousemove 860 330 click 1 click 1; sleep 1
 is "$(get Analog)" false ダブルクリックでデジタルに替わる
 xdotool mousemove 860 330 click 1 click 1; sleep 1
