@@ -21,7 +21,7 @@ public class Slot
 
 public class Motion
 {
-    public const double FlipTime = .46;
+    public const double FlipTime = .62;
     readonly Dictionary<string, Slot> slots = new Dictionary<string, Slot>();
     readonly Random random = new Random();
     MotionKind kind;
@@ -123,13 +123,15 @@ public class Motion
 
     // ---- パタパタ ----
 
-    // 落ちる角度。0 は上に立った状態、180 は下まで落ちた状態。重力で加速し、当たってわずかに跳ね返る
+    // 落ちる角度。0 は上に立った状態、180 は下まで落ちた状態。
+    // 留め具がはじくので最初から動きが見え、重力で加速し、下で当たって2回小さく跳ねる
     public static double Angle(double p)
     {
-        const double hit = .8;
-        if (p < hit) return 180 * Math.Pow(p / hit, 1.85);
-        double q = (p - hit) / (1 - hit);
-        return 180 - 11 * Math.Sin(Math.PI * q) * (1 - q * .4);
+        const double hit = .66, second = .88;
+        if (p < hit) { double u = p / hit; return 180 * (.5 * u + .5 * u * u * u); }
+        if (p < second) { double q = (p - hit) / (second - hit); return 180 - 17 * 4 * q * (1 - q); }
+        double w = (p - second) / (1 - second);
+        return 180 - 4 * 4 * w * (1 - w);
     }
 
     // 軸を中心に回る札を、少し手前から見た形に変える
@@ -142,7 +144,7 @@ public class Motion
         for (int i = 0; i < pts.Length; i++)
         {
             double d = lower ? pts[i].Y - cy : cy - pts[i].Y;               // 軸からの距離
-            double near = 1 / (1 - .3 * Math.Max(0, d) / r.Height * sin);   // 手前に来た部分ほど大きく見える
+            double near = 1 / (1 - .26 * Math.Max(0, d) / r.Height * sin);   // 手前に来た部分ほど大きく見える
             pts[i] = new PointF((float)(cx + (pts[i].X - cx) * near), (float)(cy - d * (lower ? -Math.Abs(cos) : cos) * near));
         }
         byte[] types = p.PathTypes;
@@ -150,10 +152,14 @@ public class Motion
         return new GraphicsPath(pts, types, FillMode.Winding);
     }
 
+    // 上下の札のすき間。小さな時計でも、線としてはっきり見える太さにする
+    static float pixel = 1;
+    static float Gap(RectangleF r) { return Math.Max(r.Height * .009f, .5f * pixel); }
+
     static GraphicsPath Half(RectangleF r, bool lower)
     {
         // 上下の札の間にはわずかなすき間がある
-        float k = r.Height * .08f, gap = r.Height * .008f, m = r.Y + r.Height / 2;
+        float k = r.Height * .08f, gap = Gap(r), m = r.Y + r.Height / 2;
         RectangleF h = lower ? new RectangleF(r.X, m + gap, r.Width, r.Height / 2 - gap) : new RectangleF(r.X, r.Y, r.Width, r.Height / 2 - gap);
         GraphicsPath p = new GraphicsPath(FillMode.Winding);
         float d = k * 2;
@@ -199,25 +205,57 @@ public class Motion
         return r;
     }
 
-    // 札の半分を描く。turn は軸まわりの角度、shade は暗さ
-    static void Leaf(Graphics g, char c, RectangleF r, bool lower, double turn, double shade)
+    // 札の半分を描く。turn は軸まわりの角度、light は明るさ(1 が普通)、moving は落ちている札
+    static void Leaf(Graphics g, char c, RectangleF r, bool lower, double turn, double light, bool moving)
     {
-        float m = r.Y + r.Height / 2, gap = r.Height * .008f;
+        float m = r.Y + r.Height / 2, gap = Gap(r);
         GraphicsPath card = Half(r, lower);
         GraphicsPath glyph = Cut(Digits.Char(c, new RectangleF(r.X, r.Y + r.Height * .16f, r.Width, r.Height * .68f), Draw.Condensed, true), lower ? m + gap : m - gap, lower);
-        if (turn != 0) { card = Turn(card, r, turn, lower); glyph = Turn(glyph, r, turn, lower); }
-        // 陰は上から塗り重ねず、札と文字の色そのものを暗くする(文字がにごらない)
-        double k = 1 - Math.Min(.8, Math.Max(0, shade));
-        Color top = Draw.Mix(Color.Black, Draw.C(lower ? 0x313338 : 0x43464c), k), end = Draw.Mix(Color.Black, Draw.C(lower ? 0x2b2d31 : 0x3b3e43), k);
+        if (moving) { card = Turn(card, r, turn, lower); glyph = Turn(glyph, r, turn, lower); }
         RectangleF b = card.GetBounds();
-        if (b.Height > .2f)
+        // 真横を向いた札は、厚みだけが線になって見える
+        float thick = Math.Max(r.Height * .022f, pixel);
+        if (moving && b.Height < thick)
         {
-            b.Inflate(1, 1);
-            using (LinearGradientBrush f = new LinearGradientBrush(b, top, end, 90f)) g.FillPath(f, card);
-            using (Brush w = new SolidBrush(Draw.Mix(Color.Black, Draw.C(0xf7f7f2), .15 + .85 * k))) g.FillPath(w, glyph);
+            using (Brush f = new SolidBrush(Lit(0x6a6e76, light))) g.FillRectangle(f, b.X, m - thick / 2, b.Width, thick);
+        }
+        else
+        {
+            RectangleF full = b;
+            full.Inflate(1, 1);
+            using (LinearGradientBrush f = new LinearGradientBrush(full, Lit(lower ? 0x34363b : 0x4a4d54, light), Lit(lower ? 0x2a2c30 : 0x3d4046, light), 90f)) g.FillPath(f, card);
+            using (Brush w = new SolidBrush(Lit(0xf7f7f2, light))) g.FillPath(w, glyph);
+            if (moving)
+            {
+                // 札の先の、厚みの部分。光を受けて、後ろの札との境目になる
+                float y = lower ? b.Bottom : b.Y, k = r.Height * .08f;
+                using (Pen p = new Pen(Color.FromArgb((int)(255 * Math.Min(1, Math.Sin(turn * Math.PI / 180) * 1.6)), Lit(0x8b9099, light)), thick * .7f)) g.DrawLine(p, b.X + k, y, b.Right - k, y);
+            }
         }
         card.Dispose();
         glyph.Dispose();
+    }
+
+    static Color Lit(int rgb, double light)
+    {
+        return light <= 1 ? Draw.Mix(Color.Black, Draw.C(rgb), Math.Max(0, light)) : Draw.Mix(Draw.C(rgb), Color.White, Math.Min(1, light - 1));
+    }
+
+    // 落ちる札が、後ろの札に落とす影。軸のところがいちばん濃く、length の先で消える
+    static void Shadow(Graphics g, RectangleF r, bool lower, double length, double dark)
+    {
+        float m = r.Y + r.Height / 2, h = (float)(r.Height / 2 * length);
+        if (h < pixel || dark <= 0) return;
+        RectangleF a = lower ? new RectangleF(r.X, m, r.Width, h) : new RectangleF(r.X, m - h, r.Width, h);
+        using (GraphicsPath card = Half(r, lower))
+        {
+            GraphicsState st = g.Save();
+            g.SetClip(a, CombineMode.Intersect);
+            a.Inflate(1, 1);
+            Color near = Color.FromArgb((int)(255 * Math.Min(1, dark)), 0, 0, 0), far = Color.FromArgb(0, 0, 0, 0);
+            using (LinearGradientBrush f = new LinearGradientBrush(a, lower ? near : far, lower ? far : near, 90f)) g.FillPath(f, card);
+            g.Restore(st);
+        }
     }
 
     public static void FlipCard(Graphics g, char c, RectangleF r, Slot s)
@@ -225,20 +263,21 @@ public class Motion
         float h = r.Height;
         // 軸の線を画面の点の境目に合わせ、にじまないようにする
         float scale = g.Transform.Elements[3], shift = g.Transform.Elements[5];
+        pixel = 1 / scale;
         r.Y += (float)(Math.Round((r.Y + h / 2) * scale + shift) - shift) / scale - (r.Y + h / 2);
         bool fall = s != null && s.Falling;
         char now = s == null ? c : s.Shown, next = fall ? s.Next : now;
         double a = fall ? Angle(s.Fall) : 0, rad = a * Math.PI / 180, sin = Math.Sin(rad), cos = Math.Cos(rad);
-        // 上は次の札がもう見えている。落ちる札が離れるにつれて明るくなる
-        Leaf(g, next, r, false, 0, fall ? .3 * Math.Max(0, cos) : 0);
-        // 下は前の札のまま。落ちてくる札の影がかかる
-        Leaf(g, now, r, true, 0, fall ? (a < 90 ? .3 * sin : .3 + .2 * (1 - sin)) : 0);
-        if (fall)
-        {
-            // 札は手前に倒れるほど、上からの光が当たらなくなる
-            if (a < 90) Leaf(g, now, r, false, a, .42 * sin);
-            else Leaf(g, next, r, true, 180 - a, .3 * sin);
-        }
+        // 上は次の札がもう見えている。落ちる札が離れるまでは陰の中にある
+        Leaf(g, next, r, false, 0, 1, false);
+        if (fall && a < 90) Shadow(g, r, false, 1, .75 * cos);
+        // 下は前の札のまま。落ちてくる札の影が、軸から下へ伸びる
+        Leaf(g, now, r, true, 0, 1, false);
+        if (!fall) return;
+        Shadow(g, r, true, a < 90 ? sin : 1, a < 90 ? .7 * sin : .7);
+        // 倒れるほど上からの光が当たらなくなり、裏返った札は光を受けてから落ち着く
+        if (a < 90) Leaf(g, now, r, false, a, 1 - .5 * sin, true);
+        else Leaf(g, next, r, true, 180 - a, 1 + .16 * sin, true);
     }
 
     // ---- ニキシー管 ----
