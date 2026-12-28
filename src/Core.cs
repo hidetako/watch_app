@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("時計ガジェット")]
 [assembly: AssemblyCompany("安藤病院")]
 [assembly: AssemblyCopyright("© 2026 安藤病院")]
-[assembly: AssemblyVersion("1.1.4.0")]
-[assembly: AssemblyFileVersion("1.1.4.0")]
+[assembly: AssemblyVersion("1.1.5.0")]
+[assembly: AssemblyFileVersion("1.1.5.0")]
 
 public class AlarmItem
 {
@@ -157,7 +157,7 @@ public static class Sound
     static double[] School(int rate)
     {
         if (schoolNotes != null) return schoolNotes;
-        const double C = 261.63, F = 349.23, G = 392, A = 440, beat = .68, rest = .75, ring = 3;
+        const double C = 261.63, F = 349.23, G = 392, A = 440, beat = .68 / .8, rest = .75 / .8, ring = 3; // 0.8倍の速さ(高さはそのまま)
         double[] tune = { F, A, G, C, F, G, A, F, A, F, G, C, C, G, A, F };
         double[] v = new double[(int)(rate * (16 * beat + 3 * rest + ring + .6))];
         for (int k = 0; k < 16; k++)
