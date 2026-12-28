@@ -69,6 +69,7 @@ public class Gadget : Form
     DateTime checkedTo, nextCalendar, nextUpdate;
     bool hover, unsaved, dirty = true, reading, checking, moved, sizing, pressed;
     Point grab;
+    int corner;         // 角を引き始めたときの、盤面の右端
     Hit down;
     int startSize;
     RectangleF faceArea, grip;
@@ -273,11 +274,38 @@ public class Gadget : Form
     Size FaceSize { get { return new Size((int)Math.Ceiling(Face.Unit.Width * K), (int)Math.Ceiling(Face.Unit.Height * K)); } }
 
     // Cfg.X と Cfg.Y は盤面の左上。盤面の全体が必ず画面内に収まるようにする
-    void KeepOnScreen()
+    void KeepOnScreen() { KeepIn(Work); }
+
+    // 時計がある画面の、タスクバーを除いた範囲
+    Rectangle Work { get { return Screen.FromRectangle(new Rectangle(new Point(Cfg.X, Cfg.Y), FaceSize)).WorkingArea; } }
+
+    // 盤面が画面より大きくならないようにする
+    void Fit(Rectangle w)
     {
-        Rectangle w = Screen.FromRectangle(new Rectangle(new Point(Cfg.X, Cfg.Y), FaceSize)).WorkingArea;
         SizeF unit = Face.Unit;
         Cfg.Size = Math.Max(Config.MinSize, Math.Min(Cfg.Size, (int)(200 * Math.Min(w.Width / unit.Width, w.Height / unit.Height))));
+    }
+
+    // 大きさやデザインを、盤面の右上の角を動かさずに変える
+    void FromCorner(Action change)
+    {
+        Rectangle w = Work;
+        int right = sizing ? corner : Cfg.X + FaceSize.Width;
+        change();
+        Fit(w);
+        Cfg.X = right - FaceSize.Width;
+        KeepIn(w);
+    }
+
+    // 動かしている時計を、画面の端の近くで端にそろえる
+    public static int Snap(int at, int length, int from, int to, int near)
+    {
+        return at < from + near ? from : at + length > to - near ? to - length : at;
+    }
+
+    void KeepIn(Rectangle w)
+    {
+        Fit(w);
         Size f = FaceSize;
         Cfg.X = Math.Max(w.Left, Math.Min(w.Right - f.Width, Cfg.X));
         Cfg.Y = Math.Max(w.Top, Math.Min(w.Bottom - f.Height, Cfg.Y));
@@ -328,8 +356,7 @@ public class Gadget : Form
 
     public void Resize2(int size)
     {
-        Cfg.Size = Math.Max(Config.MinSize, Math.Min(Config.MaxSize, size));
-        KeepOnScreen();
+        FromCorner(delegate { Cfg.Size = Math.Max(Config.MinSize, Math.Min(Config.MaxSize, size)); });
         Compose(DateTime.Now);
     }
 
@@ -557,10 +584,10 @@ public class Gadget : Form
         if (!Cfg.Locked)
         {
             float s = 18 * u;
-            grip = new RectangleF(x + w - s, top + h - s, s, s);
+            grip = new RectangleF(x, top + h - s, s, s); // 右上の角が基準なので、向かい合う左下を引く
             Draw.Box(g, Draw.B(0x1b1f26, 215), grip, 4 * u);
             using (Pen p = new Pen(Color.White, 1.5f * u))
-                foreach (float d in new[] { 4f, 8f, 12f }) g.DrawLine(p, grip.Right - d * u - 1 * u, grip.Bottom - 3.5f * u, grip.Right - 3.5f * u, grip.Bottom - d * u - 1 * u);
+                foreach (float d in new[] { 4f, 8f, 12f }) g.DrawLine(p, grip.X + d * u + 1 * u, grip.Bottom - 3.5f * u, grip.X + 3.5f * u, grip.Bottom - d * u - 1 * u);
         }
     }
 
@@ -606,26 +633,29 @@ public class Gadget : Form
         sizing = grip.Contains(e.Location);
         grab = Mouse;
         startSize = Cfg.Size;
+        corner = Cfg.X + FaceSize.Width;
         grab.Offset(sizing ? 0 : -Cfg.X, sizing ? 0 : -Cfg.Y);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        bool corner = !hits.Any(x => x.Area.Contains(e.Location)) && grip.Contains(e.Location);
-        if (Linux.On) overlay.ResizeCursor(corner || sizing); else Cursor = corner ? Cursors.SizeNWSE : Cursors.Default;
+        bool edge = !hits.Any(x => x.Area.Contains(e.Location)) && grip.Contains(e.Location);
+        if (Linux.On) overlay.ResizeCursor(edge || sizing); else Cursor = edge || sizing ? Cursors.SizeNESW : Cursors.Default;
         if (!pressed || Cfg.Locked) return;
         Point p = Mouse;
         if (sizing)
         {
             SizeF u = Face.Unit;
-            Resize2(startSize + (int)(((p.X - grab.X) / u.Width + (p.Y - grab.Y) / u.Height) * 100));
+            Resize2(startSize + (int)(((grab.X - p.X) / u.Width + (p.Y - grab.Y) / u.Height) * 100));
             return;
         }
         if (!moved && Math.Abs(p.X - grab.X - Cfg.X) + Math.Abs(p.Y - grab.Y - Cfg.Y) < 5) return;
         moved = true;
-        Cfg.X = p.X - grab.X;
-        Cfg.Y = p.Y - grab.Y;
+        Rectangle w = Screen.FromPoint(p).WorkingArea;
+        int near = (int)(20 * Dpi);
+        Cfg.X = Snap(p.X - grab.X, FaceSize.Width, w.Left, w.Right, near);
+        Cfg.Y = Snap(p.Y - grab.Y, FaceSize.Height, w.Top, w.Bottom, near);
         dirty = true;
         Compose(DateTime.Now);
     }
@@ -649,8 +679,7 @@ public class Gadget : Form
     {
         base.OnMouseDoubleClick(e);
         if (e.Button != MouseButtons.Left || hits.Any(x => x.Area.Contains(e.Location)) || !faceArea.Contains(e.Location)) return;
-        Cfg.Analog = !Cfg.Analog;
-        KeepOnScreen();
+        FromCorner(delegate { Cfg.Analog = !Cfg.Analog; });
         Apply();
     }
 
@@ -725,9 +754,11 @@ public class Gadget : Form
 
     public void Pick(bool analog, int index)
     {
-        Cfg.Analog = analog;
-        if (analog) Cfg.AnalogFace = index; else Cfg.DigitalFace = index;
-        KeepOnScreen();
+        FromCorner(delegate
+        {
+            Cfg.Analog = analog;
+            if (analog) Cfg.AnalogFace = index; else Cfg.DigitalFace = index;
+        });
     }
 
     public void OpenManual()

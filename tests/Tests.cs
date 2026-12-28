@@ -116,6 +116,7 @@ public static class Tests
             Is(BitConverter.ToInt32(w1, 40) == w1.Length - 44 && peak > 9000 && clip < 20, true, "音 " + Sound.Names[i] + " " + (w1.Length - 44) / 44100.0 + "秒 最大" + peak);
         }
         Is(Draw.KanjiText("2026年12月25日 10月20日 1月9日"), "二〇二六年十二月二十五日 十月二十日 一月九日", "漢数字の日付");
+        Is(string.Join(",", new[] { -50, 0, 19, 20, 400, 681, 900 }.Select(at => Gadget.Snap(at, 300, 0, 1000, 20))), "0,0,0,20,400,700,700", "端に吸い付く範囲");
         // カレンダーを読む間隔
         DateTime t0 = D("2026-12-28 17:58");
         CalSource cs = new CalSource { Name = "x" };
@@ -405,9 +406,23 @@ public static class Tests
         center.Offset(100, 40);
         Cursor.Position = center; Pump(300);
         int old = c.Size;
-        Point corner = new Point(c.X + 220 - 6, c.Y + 220 - 6);
-        Drag(corner, new Point(corner.X + 60, corner.Y + 60));
-        Is(c.Size - old, 60, "角を引いて大きさを変える");
+        Point corner = new Point(c.X + 6, c.Y + 220 - 6);
+        Drag(corner, new Point(corner.X - 60, corner.Y + 60));
+        Is(c.Size - old, 60, "左下の角を引いて大きさを変える");
+        Is(c.X + c.Size + "," + c.Y, "620,160", "大きさを変えても右上の角は動かない");
+        g.Resize2(200);
+        Is(c.X + c.Size + "," + c.Y, "620,160", "小さくしても右上の角は動かない");
+        g.Pick(false, 0);
+        Is(c.X + 320 + "," + c.Y, "620,160", "デジタルに替えても右上の角は動かない");
+        g.Pick(true, 0); g.Resize2(280);
+        // 端に吸い付く
+        Pump(300);
+        Point hold = new Point(c.X + 140, c.Y + 60), start0 = new Point(c.X, c.Y);
+        Drag(hold, new Point(hold.X - start0.X + 15, hold.Y - start0.Y + 12));
+        Is(c.X + "," + c.Y, "0,0", "左上の近くで離すと、左端と上端にそろう");
+        hold = new Point(140, 60);
+        Drag(hold, new Point(hold.X + 340, hold.Y + 160));
+        Is(c.X + "," + c.Y, "340,160", "端から引き離せる");
         Pump(300);
         Is(Config.Load().Size, c.Size, "大きさを保存");
         Pump(300);

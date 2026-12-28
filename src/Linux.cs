@@ -301,7 +301,7 @@ public class Overlay : IDisposable
         window = XCreateWindow(display, root, 0, 0, 1, 1, 0, 32, 1, visual, (UIntPtr)(2u | 8u | 0x10u | 0x800u | 0x2000u), ref a);
         gc = XCreateGC(display, window, UIntPtr.Zero, IntPtr.Zero);
         arrow = XCreateFontCursor(display, 68);
-        sizing = XCreateFontCursor(display, 14);
+        sizing = XCreateFontCursor(display, 12);
         XDefineCursor(display, window, arrow);
         byte[] name = Encoding.UTF8.GetBytes(title), cls = Encoding.ASCII.GetBytes("watchapp\0WatchApp\0");
         XChangeProperty(display, window, Atom("_NET_WM_NAME"), Atom("UTF8_STRING"), 8, 0, name, name.Length);
