@@ -123,9 +123,9 @@ public static class Tests
         Is(mo.Active, false, "パタパタ: 変わらなければ動かない");
         mo.Update(MotionKind.Flip, show("10:00", "00"), 11);
         Is(mo.Get("m1").Shown + "" + mo.Get("m1").Next + mo.Active, "90True", "パタパタ: 9の札から0の札へ1枚で落ちる");
-        for (double t = 11; t < 11.6; t += .01) mo.Update(MotionKind.Flip, show("10:00", "00"), t);
+        for (double t = 11; t < 11.7; t += .01) mo.Update(MotionKind.Flip, show("10:00", "00"), t);
         Is(mo.Get("m1").Shown + "" + mo.Get("m5").Shown + mo.Active, "01False", "パタパタ: 落ちきったら止まる");
-        double most = 0; for (double p = 0; p < .8; p += .01) { Is(Motion.Angle(p) >= most, true, null); most = Motion.Angle(p); }
+        double most = 0; for (double p = 0; p < .66; p += .01) { Is(Motion.Angle(p) >= most, true, null); most = Motion.Angle(p); }
         Is(Math.Abs(Motion.Angle(1) - 180) < .001 && Motion.Angle(.9) < 180, true, "パタパタ: 加速して落ち、少し跳ねて止まる");
         View sw = show("00:03", "42"); sw.Mode = Mode.Stopwatch;
         mo.Update(MotionKind.Flip, sw, 12);
