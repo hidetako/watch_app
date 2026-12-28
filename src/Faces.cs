@@ -551,7 +551,7 @@ public class DigitalFace : Face
     public float Aspect = .56f, Gap;
     public int Ink = 0xffffff, Accent = 0xffffff;
     public string[] Font = Draw.Jp;
-    public RectangleF Area = new RectangleF(22, 36, 276, 70);
+    public RectangleF Area = new RectangleF(20, 46, 280, 72);
 
     public override SizeF Unit { get { return new SizeF(320, 140); } }
 
@@ -568,7 +568,11 @@ public class DigitalFace : Face
 
     public override void Front(Graphics g, View v)
     {
-        Draw.Text(g, Kanji ? Draw.KanjiText(v.Caption) : v.Caption, Draw.F(Font, 13), Draw.C(Ink, 225), 22, 22, Draw.Near);
+        // 日付。長いとき(漢数字や「午後」が付くとき)は、幅に収まる大きさにする
+        string caption = Kanji ? Draw.KanjiText(v.Caption) : v.Caption;
+        float size = 21, wide = g.MeasureString(caption, Draw.F(Font, size), PointF.Empty, Draw.Near).Width;
+        if (wide > 274) size = (float)Math.Floor(size * 274 / wide * 2) / 2;
+        Draw.Text(g, caption, Draw.F(Font, size), Draw.C(Ink, 235), 20, 25, Draw.Near);
         RectangleF a = Area;
         bool sec = v.Sec.Length > 0;
         float k = .46f, room = sec ? 2 * k * a.Height * Aspect + 8 : 0;
@@ -589,9 +593,9 @@ public class DigitalFace : Face
         }
         if (v.Progress >= 0 && v.Mode == Mode.Timer)
         {
-            Draw.Box(g, Draw.B(Accent, 60), new RectangleF(22, 119, 200, 6), 3);
-            float w = (float)(200 * Math.Min(1, v.Progress));
-            if (w > 1) Draw.Box(g, Draw.B(Accent), new RectangleF(22, 119, w, 6), 3);
+            Draw.Box(g, Draw.B(Accent, 60), new RectangleF(20, 123, 280, 6), 3);
+            float w = (float)(280 * Math.Min(1, v.Progress));
+            if (w > 1) Draw.Box(g, Draw.B(Accent), new RectangleF(20, 123, w, 6), 3);
         }
     }
 }
