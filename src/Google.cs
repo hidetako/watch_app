@@ -93,9 +93,11 @@ public static class Google
             string body;
             using (StreamReader r = new StreamReader(p.GetResponseStream(), Encoding.UTF8)) body = r.ReadToEnd();
             int code = (int)p.StatusCode;
+            string after = p.Headers["Retry-After"];
             p.Close();
             if (body.Contains("invalid_grant") || code == 401) throw new Exception("Googleのログインが切れました。設定の「カレンダー」で、もう一度ログインしてください。");
             if (body.Contains("accessNotConfigured") || body.Contains("SERVICE_DISABLED")) throw new Exception("Google側でこのアプリのカレンダー機能が有効になっていません。アプリの管理者に連絡してください。");
+            if (code == 429 || code == 503 || body.Contains("ateLimitExceeded")) throw new BusyException(after);
             if (code == 404) throw new Exception("カレンダーが見つかりません。共有が解除されていないか確認してください。");
             throw new Exception("Googleから読み込めません(エラー " + code + ")。時間をおいてもう一度お試しください。");
         }

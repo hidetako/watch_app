@@ -243,7 +243,7 @@ public class SettingsForm : Form
         c.SelectedIndex = Math.Max(0, Array.IndexOf(min, cfg.CalendarNotify));
         c.SelectedIndexChanged += delegate { cfg.CalendarNotify = min[c.SelectedIndex]; g.Apply(); };
         UI.Label(p, "これからの予定(10分ごとに読み直します)", 16, 182, 330);
-        UI.Button(p, "今すぐ読み直す", 496, 178, 134, delegate { if (cfg.HasCalendar) { status.Text = "読み込み中..."; g.ReadCalendar(); } });
+        UI.Button(p, "今すぐ読み直す", 496, 178, 134, delegate { if (cfg.HasCalendar) { status.Text = "読み込み中..."; g.ReadCalendar(true); } });
         status = UI.At(p, new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = SystemColors.Window }, 16, 214, 614, 134);
         if (Google.Available)
         {
