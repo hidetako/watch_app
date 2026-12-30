@@ -577,7 +577,8 @@ public class Gadget : Form
         float bar = above ? 0 : Math.Max(0, Math.Min(y, work.Bottom - origin.Y - 28 * u));
         // 盤面からボタンへ移る途中でカーソルが外れないように、ごく薄く塗っておく
         float from = above ? 0 : top + h * .8f, to = above ? top + h * .2f : bar + 28 * u;
-        using (Brush b = new SolidBrush(Color.FromArgb(1, 0, 0, 0))) g.FillRectangle(b, left, from, full, to - from);
+        // 透明度を上げても0にならない濃さにする。0になると、クリックが後ろの画面に抜ける
+        using (Brush b = new SolidBrush(Color.FromArgb(1 + (int)Math.Ceiling(100.0 / Cfg.Opacity), 0, 0, 0))) g.FillRectangle(b, left, from, full, to - from);
         Buttons(g, new RectangleF(left, bar, full, 28 * u), (int)Mode,
             new Hit { Text = "時計", Act = delegate { Mode = Mode.Clock; } }, new Hit { Text = "タイマー", Act = delegate { Mode = Mode.Timer; } },
             new Hit { Text = "計測", Act = delegate { Mode = Mode.Stopwatch; } }, new Hit { Text = "アラーム", Act = delegate { OpenSettings(2); } }, new Hit { Text = "設定", Act = delegate { OpenSettings(0); } });
@@ -793,6 +794,7 @@ public class Gadget : Form
         settings.TopMost = Cfg.TopMost; // 画面が狭くて重なるときも、設定を時計より手前に出す
         settings.Tab(tab);
         settings.Show();
+        if (settings.WindowState == FormWindowState.Minimized) settings.WindowState = FormWindowState.Normal; // しまわれていたら元に戻す
         settings.Activate();
     }
 
