@@ -503,6 +503,31 @@ public static class Tests
         Form set = Find<SettingsForm>();
         Is(set != null, true, "設定が開く");
         Is(set.TopMost, true, "設定が時計に隠れない");
+        // 設定を最小化したままでも、ボタンを押すと出てくる
+        foreach (string name in new[] { "設定", "アラーム" })
+        {
+            set.WindowState = FormWindowState.Minimized; Pump(500);
+            Cursor.Position = new Point(5, 5); Pump(300);
+            Cursor.Position = new Point(c.X + c.Size / 2, c.Y + 60); Pump(400);
+            Click(g.Where(name)); Pump(300);
+            Is(set.WindowState + " " + set.Visible, "Normal True", "最小化した設定が「" + name + "」で戻る");
+        }
+        set.Hide(); Pump(200);
+        // 透けたデジタル時計で、すべてのボタンを押す
+        {
+            int size0 = c.Size, x0 = c.X, y0 = c.Y; bool top0 = c.TopMost;
+            c.Opacity = 53; c.TopMost = false; g.Pick(false, 4); g.Resize2(320); c.X = 300; c.Y = 0; g.Open(); g.Apply();
+            Action over = delegate { Cursor.Position = new Point(5, 700); Pump(300); Cursor.Position = new Point(c.X + 200, c.Y + 60); Pump(400); };
+            over(); Click(g.Where("計測")); Is(g.Mode, Mode.Stopwatch, "透けた時計: 計測");
+            over(); Click(g.Where("開始")); Is(g.Watch.Running, true, "透けた時計: 開始");
+            over(); Click(g.Where("停止")); Is(g.Watch.Running, false, "透けた時計: 停止");
+            over(); Click(g.Where("リセット")); Is(g.Watch.Elapsed, TimeSpan.Zero, "透けた時計: リセット");
+            over(); Click(g.Where("タイマー")); Is(g.Mode, Mode.Timer, "透けた時計: タイマー");
+            over(); Click(g.Where("時計")); Is(g.Mode, Mode.Clock, "透けた時計: 時計");
+            over(); Click(g.Where("設定")); Is(set.Visible, true, "透けた時計: 設定");
+            set.Hide(); over(); Click(g.Where("アラーム")); Is(set.Visible, true, "透けた時計: アラーム");
+            c.Opacity = 100; c.TopMost = top0; g.Pick(true, 0); g.Resize2(size0); c.X = x0; c.Y = y0; g.Open(); g.Apply(); Pump(300);
+        }
         // 写真を選ぶ画面
         {
             string file = Path.Combine(dir, "photo-source.png");
