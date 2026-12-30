@@ -21,6 +21,10 @@ WindowsとLinuxのデスクトップに置く時計です。発行: 安藤病院
 - `docs/manual/manual.html` … 説明書の元原稿。ブラウザーの印刷でPDFにします。
 - `main` にpushするたびに、GitHub ActionsがWindowsとLinuxでビルドとテストを行います。
 
+### 電子署名
+
+`main` のビルドでは、GitHub Actions が本体・インストーラー・アンインストーラーに医療法人慈善会の電子署名を付けます(Azure Artifact Signing、鍵の登録は不要)。Pull Request と手元のビルドは署名なしです。署名が有効でなければ公開は止まります。
+
 ### 新しい版を出す
 
 1. `src/Core.cs` の `AssemblyVersion` と `AssemblyFileVersion` を上げる(例: `1.1.0.0`)

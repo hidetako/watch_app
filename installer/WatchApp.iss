@@ -28,6 +28,11 @@ UninstallDisplayIcon={app}\WatchApp.exe
 OutputDir=..\dist
 OutputBaseFilename=WatchApp-Setup-{#AppVer}
 WizardStyle=modern
+; 発行元の電子署名。GitHub Actions が署名の道具を渡したときだけ、インストーラーとアンインストーラーに付く
+#ifdef SignToolName
+SignTool={#SignToolName}
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
