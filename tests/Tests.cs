@@ -396,6 +396,8 @@ public static class Tests
                 }
             }
 
+        Press(dir);
+
         Config c = new Config { X = 300, Y = 120, AutoUpdate = false };
         Form backdrop = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen.Bounds, BackColor = Color.FromArgb(120, 160, 190), ShowInTaskbar = false };
         backdrop.Show();
@@ -672,6 +674,34 @@ public static class Tests
         Is(Config.Load().Alarms.Count > 0, true, "終了時に保存");
         backdrop.Close();
     }
+    // 紹介ページ用の画像(1600×1000)と、背景の透けた時計
+    static void Press(string dir)
+    {
+        Directory.CreateDirectory(Path.Combine(dir, "press"));
+        View v = new View { Now = D("2026-12-28 10:08").AddSeconds(36), Main = "10:08", Sec = "36", Seconds = true, Caption = "2026年12月28日(月)", ShortDate = "12/28 月" };
+        Photo.Choose(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "../tests/assets/scene.jpg"));
+        Action<string, Color, Color, Action<Graphics>> page = delegate(string name, Color top, Color bottom, Action<Graphics> draw)
+        {
+            using (Bitmap b = new Bitmap(1600, 1000))
+            {
+                using (Graphics q = Graphics.FromImage(b))
+                using (System.Drawing.Drawing2D.LinearGradientBrush f = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, 1600, 1000), top, bottom, 65f)) { q.FillRectangle(f, 0, 0, 1600, 1000); draw(q); }
+                b.Save(Path.Combine(dir, "press", name + ".png"));
+            }
+        };
+        Action<Graphics, bool, int, float, float, float, View> put = delegate(Graphics q, bool an, int i, float x, float y, float k, View w) { using (Bitmap f = Faces.Get(an, i).Render(w, k)) q.DrawImageUnscaled(f, (int)x, (int)y); };
+        Color light = Color.FromArgb(232, 228, 218), sand = Color.FromArgb(196, 205, 200), night = Color.FromArgb(28, 36, 48), blue = Color.FromArgb(66, 84, 104);
+        page("01-main", light, sand, delegate(Graphics q) { put(q, true, 0, 110, 170, 3.3f, v); put(q, false, 4, 850, 185, 2f, v); put(q, false, 14, 850, 535, 2f, v); });
+        page("02-analog", light, sand, delegate(Graphics q) { for (int i = 0; i < 15; i++) put(q, true, i, 70 + i % 5 * 296, 65 + i / 5 * 296, 1.38f, v); });
+        page("03-digital", night, blue, delegate(Graphics q) { for (int i = 0; i < 15; i++) put(q, false, i, 140 + i % 3 * 450, 50 + i / 3 * 183, 1.22f, v); });
+        page("04-photo", light, sand, delegate(Graphics q) { put(q, true, 15, 130, 190, 3.1f, v); put(q, false, 15, 840, 330, 2.1f, v); });
+        View timer = new View { Mode = Mode.Timer, Now = v.Now, Main = "04:32", Sec = "", Caption = "タイマー", Progress = .7, ShortDate = "" }, watch = new View { Mode = Mode.Stopwatch, Now = v.Now, Main = "01:24", Sec = "36", Caption = "ストップウォッチ", Progress = .4, Spin = .36, ShortDate = "" };
+        page("05-timer-stopwatch", night, blue, delegate(Graphics q) { put(q, true, 12, 140, 205, 2.95f, timer); put(q, true, 1, 870, 205, 2.95f, watch); });
+        foreach (KeyValuePair<string, int> t in new Dictionary<string, int> { { "analog-standard", 0 }, { "analog-school", 12 }, { "digital-patapata", 104 }, { "digital-nixie", 103 } })
+            using (Bitmap f = Faces.Get(t.Value < 100, t.Value % 100).Render(v, t.Value < 100 ? 4 : 3)) f.Save(Path.Combine(dir, "press", "clear-" + t.Key + ".png"));
+        Photo.Remove();
+    }
+
     [DllImport("user32.dll")] static extern int GetGuiResources(IntPtr p, int kind);
     static int Gdi(Process p) { return GetGuiResources(p.Handle, 0); }
 }
