@@ -7,7 +7,7 @@ WindowsとLinuxのデスクトップに置く時計です。発行: 安藤病院
 
 - **ダウンロード:** [最新のリリース](https://github.com/hidetako/watch_app/releases/latest) の `WatchApp-Setup-x.y.z.exe` (Windows) または `watchapp_x.y.z_all.deb` (Linux)
 - **使い方:** [取扱説明書 (PDF)](docs/WatchApp-manual.pdf)
-- **機能:** アナログ・デジタル各15デザイン、タイマー、ストップウォッチ、アラーム、大きさの変更、Googleカレンダーの予定表示、自動更新
+- **機能:** アナログ・デジタル各15デザイン、自分の写真を背景にするデザイン、タイマー、ストップウォッチ、アラーム、大きさの変更、Googleカレンダーの予定表示、自動更新
 - **対応:** Windows 10 / 11 (64ビット)。管理者の権限はいりません。Linuxは Ubuntu 24.04・26.04 と Debian 13 で確認。`sudo apt install ./watchapp_x.y.z_all.deb` で入ります。
 
 ## 開発
