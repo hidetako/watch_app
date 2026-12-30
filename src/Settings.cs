@@ -355,8 +355,8 @@ public class SettingsForm : Form
         Label t = UI.Label(p, "時計ガジェット", 180, 28, 400, 34);
         t.Font = new Font(Font.FontFamily, 16);
         UI.Label(p, "バージョン " + Updater.Current, 180, 70, 400);
-        UI.Label(p, "発行: 安藤病院", 180, 96, 400);
-        UI.Label(p, "© 2026 安藤病院", 180, 122, 400);
+        UI.Label(p, "発行: 医療法人慈善会", 180, 96, 400);
+        UI.Label(p, "© 2026 医療法人慈善会  (MIT License)", 180, 122, 400);
         CheckBox a = Check(p, "新しい版が出たら自動で更新する", 20, 184, cfg.AutoUpdate, b => cfg.AutoUpdate = b);
         a.Width = UI.S(500);
         UI.Label(p, "6時間ごとに確認します。タイマーや計測の途中、アラームの直前には更新しません。更新すると時計が一度閉じ、自動で開き直します。設定は残ります。", 20, 216, 610, 50);

@@ -1,6 +1,6 @@
 # 時計ガジェット (watch_app)
 
-WindowsとLinuxのデスクトップに置く時計です。発行: 安藤病院
+WindowsとLinuxのデスクトップに置く時計です。発行: 医療法人慈善会
 
 ![アナログ15種類](docs/manual/faces-analog.png)
 ![デジタル15種類](docs/manual/faces-digital.png)
@@ -33,3 +33,7 @@ WindowsとLinuxのデスクトップに置く時計です。発行: 安藤病院
 4. GitHubの Actions → build → Run workflow で「リリースとして公開する」にチェックを入れて実行する
 
 テストに通るとリリースが公開され、利用者の時計は自動で更新されます(6時間ごとに確認)。
+
+## ライセンス
+
+[MIT License](LICENSE) © 2026 医療法人慈善会

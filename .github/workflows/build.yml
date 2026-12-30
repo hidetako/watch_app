@@ -162,7 +162,7 @@ jobs:
           Run $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
           if (-not (Startup)) { throw 'startup was not registered' }
           $info = (Get-Item "$app\WatchApp.exe").VersionInfo
-          if ($info.CompanyName -ne '安藤病院' -or (Get-Item $setup).VersionInfo.CompanyName.Trim() -ne '安藤病院') { throw 'publisher is missing' }
+          if ($info.CompanyName -ne '医療法人慈善会' -or (Get-Item $setup).VersionInfo.CompanyName.Trim() -ne '医療法人慈善会') { throw 'publisher is missing' }
           # インストールされた本体とアンインストーラーにも、有効な署名が付いている
           if ($env:DO_SIGN -eq 'true') { ./.github/scripts/sign-files.ps1 -VerifyOnly "$app\WatchApp.exe" "$app\unins000.exe" }
           # 起動時に開く設定を切り、動いている状態で更新する

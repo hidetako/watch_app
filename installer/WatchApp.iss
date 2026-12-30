@@ -7,11 +7,11 @@
 AppId={{A4E0B7C2-93D5-4F1E-8B6A-2C7D51F0E9A3}
 AppName=時計ガジェット
 AppVersion={#AppVer}
-AppPublisher=安藤病院
-AppCopyright=© 2026 安藤病院
+AppPublisher=医療法人慈善会
+AppCopyright=© 2026 医療法人慈善会
 AppPublisherURL=https://github.com/hidetako/watch_app
 VersionInfoVersion={#AppVer}
-VersionInfoCompany=安藤病院
+VersionInfoCompany=医療法人慈善会
 VersionInfoDescription=時計ガジェット インストーラー
 ; 利用者ごとに入れるため、管理者権限はいらない(自動更新でも確認画面が出ない)
 PrivilegesRequired=lowest

@@ -16,10 +16,10 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("時計ガジェット")]
 [assembly: AssemblyProduct("時計ガジェット")]
-[assembly: AssemblyCompany("安藤病院")]
-[assembly: AssemblyCopyright("© 2026 安藤病院")]
-[assembly: AssemblyVersion("1.1.7.0")]
-[assembly: AssemblyFileVersion("1.1.7.0")]
+[assembly: AssemblyCompany("医療法人慈善会")]
+[assembly: AssemblyCopyright("© 2026 医療法人慈善会")]
+[assembly: AssemblyVersion("1.1.8.0")]
+[assembly: AssemblyFileVersion("1.1.8.0")]
 
 public class AlarmItem
 {
