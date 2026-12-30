@@ -1,4 +1,4 @@
-// 時計の盤面(アナログ15種・デジタル15種)の描画
+// 時計の盤面(アナログ・デジタル各15種と、写真)の描画
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -226,6 +226,7 @@ public static class Draw
 public abstract class Face
 {
     public string Name;
+    public bool IsPhoto;    // 選んだ写真を背景にする
     public bool Kanji;      // 数字をすべて漢数字で出す
     public abstract SizeF Unit { get; }
     public abstract void Back(Graphics g, View v);
@@ -848,7 +849,26 @@ public static class Faces
             Draw.Ticks(g, Draw.C(0x1c120a), 78, 68, 2, 73, .8f);
             using (Pen p = new Pen(Draw.C(0xb3170d), 4)) g.DrawArc(p, -80.5f, -80.5f, 161, 161, -120, 30);
             Draw.Numbers(g, Draw.F(Draw.Condensed, 13), Draw.C(0x1c120a), 58, i => i.ToString());
-        }, DateY = 28 }
+        }, DateY = 28 },
+        new AnalogFace { Name = "写真", IsPhoto = true, Hand = 0xffffff, Accent = 0xffb347, Ink = 0xffffff, Center = 0x20252c, Kind = Hands.Bar, DateY = 36, Dial = delegate(Graphics g)
+        {
+            Draw.Rim(g, 0xf4f6f8, 0x8b9299, 97, 5);
+            using (GraphicsPath p = new GraphicsPath())
+            {
+                p.AddEllipse(-92, -92, 184, 184);
+                Photo.Fill(g, new RectangleF(-92, -92, 184, 184), p, Photo.Cfg.PhotoAnalog);
+            }
+            // どんな写真でも読めるように、目盛りと数字に影を付ける
+            foreach (bool shade in new[] { true, false })
+            {
+                GraphicsState st = g.Save();
+                if (shade) g.TranslateTransform(.8f, 1);
+                Color c = shade ? Draw.C(0x000000, 120) : Color.White;
+                Draw.Ticks(g, c, 87, 79, 2.6f, 84, .9f);
+                Draw.Numbers(g, Draw.F(Draw.SansBold, 17), c, 67, i => i.ToString());
+                g.Restore(st);
+            }
+        } }
     };
 
     public static readonly DigitalFace[] Digital =
@@ -951,6 +971,23 @@ public static class Faces
             {
                 Random r = new Random(9);
                 for (int k = 0; k < 34; k++) Draw.Disc(g, Draw.B(0xffffff, 60 + r.Next(130)), .5 + r.NextDouble() * .7, r.Next(12, 308), r.Next(10, 100));
+            }
+        } },
+        new DigitalFace { Name = "写真パネル", IsPhoto = true, Ink = 0xffffff, Accent = 0xffb347, Aspect = Digits.Aspect(Draw.Sans, false), Panel = delegate(Graphics g, View v)
+        {
+            using (GraphicsPath p = Draw.Round(Whole, 18)) Photo.Fill(g, Whole, p, Photo.Cfg.PhotoDigital);
+            Draw.Frame(g, Draw.C(0xffffff, 150), 1.6f, Whole, 18);
+        }, Glyph = delegate(Graphics g, char c, RectangleF r)
+        {
+            using (GraphicsPath p = Digits.Char(c, r, Draw.Sans, false))
+            using (GraphicsPath q = (GraphicsPath)p.Clone())
+            using (Matrix m = new Matrix(1, 0, 0, 1, 1.2f, 1.6f))
+            using (Brush shade = Draw.B(0, 120))
+            using (Brush b = Draw.B(0xffffff))
+            {
+                q.Transform(m);
+                g.FillPath(shade, q);
+                g.FillPath(b, p);
             }
         } }
     };

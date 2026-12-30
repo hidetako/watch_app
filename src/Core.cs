@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("時計ガジェット")]
 [assembly: AssemblyCompany("安藤病院")]
 [assembly: AssemblyCopyright("© 2026 安藤病院")]
-[assembly: AssemblyVersion("1.1.5.0")]
-[assembly: AssemblyFileVersion("1.1.5.0")]
+[assembly: AssemblyVersion("1.1.6.0")]
+[assembly: AssemblyFileVersion("1.1.6.0")]
 
 public class AlarmItem
 {
@@ -86,6 +86,8 @@ public class Config
     public GoogleAccount Google;    // ログインしていなければ null
     public bool HasCalendar { get { return Feeds.Count > 0 || Google != null && Google.Calendars.Count > 0; } }
     public int CalendarLines = 3, CalendarNotify = 10;  // CalendarNotify: 何分前に知らせるか。負なら知らせない
+    public PhotoCrop PhotoAnalog = new PhotoCrop(), PhotoDigital = new PhotoCrop();
+    public int PhotoDark = 30;      // 写真を暗くする割合(%)
     public bool AutoUpdate = true;
     public string TriedVersion = "";
 
@@ -106,6 +108,9 @@ public class Config
                     Config c = (Config)new XmlSerializer(typeof(Config)).Deserialize(s);
                     c.Size = Math.Max(MinSize, Math.Min(MaxSize, c.Size));
                     c.Opacity = Math.Max(MinOpacity, Math.Min(100, c.Opacity));
+                    c.PhotoAnalog.Fix();
+                    c.PhotoDigital.Fix();
+                    c.PhotoDark = Math.Max(0, Math.Min(80, c.PhotoDark));
                     c.TimerSeconds = Math.Max(1, Math.Min(359999, c.TimerSeconds));
                     c.Volume = Math.Max(0, Math.Min(100, c.Volume));
                     c.CalendarLines = Math.Max(0, Math.Min(8, c.CalendarLines));

@@ -117,6 +117,44 @@ public static class Tests
         }
         Is(Draw.KanjiText("2026年12月25日 10月20日 1月9日"), "二〇二六年十二月二十五日 十月二十日 一月九日", "漢数字の日付");
         Is(string.Join(",", new[] { -50, 0, 19, 20, 400, 681, 900 }.Select(at => Gadget.Snap(at, 300, 0, 1000, 20))), "0,0,0,20,400,700,700", "端に吸い付く範囲");
+        // 写真のデザイン
+        {
+            Config pc = Photo.Cfg = new Config { PhotoDark = 0 };
+            string file = Path.Combine(Path.GetTempPath(), "watch-photo-test.jpg");
+            Func<bool, Color> at = analog => { using (Bitmap b = Faces.Get(analog, 15).Render(new View { Now = D("2026-12-30 03:00"), Main = "", Caption = "", ShortDate = "" }, 1)) return b.GetPixel(analog ? 60 : 20, analog ? 100 : 100); };
+            Is(Photo.Has, false, "写真: 最初はなし");
+            using (Bitmap b = new Bitmap(3000, 1000))
+            {
+                using (Graphics q = Graphics.FromImage(b)) { q.Clear(Color.Red); q.FillRectangle(Brushes.Blue, 1500, 0, 1500, 1000); }
+                b.Save(file, System.Drawing.Imaging.ImageFormat.Jpeg);
+                DateTime saved = File.GetLastWriteTimeUtc(file); long length = new FileInfo(file).Length;
+                Photo.Choose(file);
+                Is(File.GetLastWriteTimeUtc(file) == saved && new FileInfo(file).Length == length, true, "写真: 元のファイルは変えない");
+                // 横倒しで撮った写真(向きの記録は「時計回りに90度回して見る」)
+                byte[] plain = File.ReadAllBytes(file), exif = { 0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0 };
+                File.WriteAllBytes(file + ".turn.jpg", plain.Take(2).Concat(exif).Concat(plain.Skip(2)).ToArray());
+            }
+            File.Delete(file); // 元の写真がなくなっても使える
+            pc.PhotoAnalog.X = 0; Color l = at(true); pc.PhotoAnalog.X = 1; Color r = at(true);
+            Is(l.R > 200 && l.B < 60 && r.B > 200 && r.R < 60, true, "写真: 見せる部分を動かせる " + l + r);
+            pc.PhotoDark = 60; Is(at(true).B < 130, true, "写真: 暗くできる"); pc.PhotoDark = 0;
+            SizeF hide = Photo.Hidden(new SizeF(100, 100), new PhotoCrop { Zoom = 2 });
+            Is(Math.Abs(hide.Width - 500) < 2 && Math.Abs(hide.Height - 100) < .1, true, "写真: 隠れている長さ");
+            Photo.Choose(file + ".turn.jpg");
+            Is(pc.PhotoAnalog.X, .5, "写真: 選び直すと位置を戻す");
+            hide = Photo.Hidden(new SizeF(100, 100), new PhotoCrop());
+            Is(hide.Width < 1 && hide.Height > 190, true, "写真: 撮った向きに合わせて縦にする " + hide);
+            Is(Photo.Orientation(new byte[] { 0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 42, 0xff, 0xff, 0xff, 0xff }), 1, "写真: 壊れた向きの記録で止まらない");
+            File.WriteAllText(file + ".heic", "x"); string told = "";
+            try { Photo.Choose(file + ".heic"); } catch (Exception x) { told = x.Message; }
+            Is(told.Contains("HEIC") && Photo.Has, true, "写真: 読めない形式は知らせて、前の写真を残す");
+            if (!Linux.On) using (FileStream f = File.OpenRead(file + ".turn.jpg")) using (Image i = Photo.ByWindows(f)) Is(i.Width > 900, true, "写真: Windowsの部品で読む");
+            PhotoCrop broken = new PhotoCrop { X = double.NaN, Y = 7, Zoom = 99 }; broken.Fix();
+            Is(broken.X + " " + broken.Y + " " + broken.Zoom, "0 1 4", "写真: おかしな設定値を直す");
+            Photo.Remove(); Is(Photo.Has || File.Exists(Path.Combine(Config.Folder, "photo.jpg")), false, "写真: 外す");
+            foreach (string e in new[] { ".turn.jpg", ".heic" }) File.Delete(file + e);
+            Photo.Cfg = new Config();
+        }
         // カレンダーを読む間隔
         DateTime t0 = D("2026-12-28 17:58");
         CalSource cs = new CalSource { Name = "x" };
@@ -194,9 +232,9 @@ public static class Tests
             foreach (double k in new[] { 0, 1e-9, 1e-6, 1e-4, .001, .01, .5, .9999, 1 })
                 foreach (Mode m in new[] { Mode.Timer, Mode.Stopwatch })
                     using (f.Render(new View { Mode = m, Main = "00:00", Sec = "00", Progress = k, Now = DateTime.Now }, 1.1f)) drawn++;
-        Is(drawn, 270, "進み具合がどの値でも描ける");
-        Is(Faces.Analog.Length + "/" + Faces.Digital.Length, "15/15", "デザインの数");
-        Is(Faces.Analog.Select(f => f.Name).Concat(Faces.Digital.Select(f => f.Name)).Distinct().Count(), 30, "デザイン名の重複なし");
+        Is(drawn, 288, "進み具合がどの値でも描ける");
+        Is(Faces.Analog.Length + "/" + Faces.Digital.Length, "16/16", "デザインの数");
+        Is(Faces.Analog.Select(f => f.Name).Concat(Faces.Digital.Select(f => f.Name)).Distinct().Count(), 32, "デザイン名の重複なし");
     }
 
     // Googleの代わりをする小さなサーバーで、ログインから予定の読み取りまでを確かめる
@@ -465,6 +503,37 @@ public static class Tests
         Form set = Find<SettingsForm>();
         Is(set != null, true, "設定が開く");
         Is(set.TopMost, true, "設定が時計に隠れない");
+        // 写真を選ぶ画面
+        {
+            string file = Path.Combine(dir, "photo-source.png");
+            using (Bitmap b = new Bitmap(1600, 900))
+            {
+                using (Graphics q = Graphics.FromImage(b))
+                using (System.Drawing.Drawing2D.LinearGradientBrush sky = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, 1600, 900), Color.FromArgb(60, 120, 200), Color.FromArgb(250, 200, 160), 90f))
+                {
+                    q.FillRectangle(sky, 0, 0, 1600, 900);
+                    q.FillPolygon(Brushes.SlateGray, new[] { new Point(0, 900), new Point(500, 350), new Point(800, 650), new Point(1150, 250), new Point(1600, 900) });
+                }
+                b.Save(file);
+            }
+            c.Analog = true;
+            using (PhotoForm f = new PhotoForm(g))
+            {
+                f.Show(set); f.TopMost = true; Pump(200);
+                f.Pick(file); Pump(200);
+                Is(c.AnalogFace + " " + Photo.Has, "15 True", "写真を選ぶと写真のデザインになる");
+                double was = c.PhotoAnalog.X;
+                Point mid = f.PointToScreen(new Point(f.ClientSize.Width / 2, f.ClientSize.Height / 3));
+                Drag(mid, new Point(mid.X - 40, mid.Y));
+                Is(c.PhotoAnalog.X > was + .05, true, "見本を引いて位置を変える");
+                Shot("photo-form", f.Bounds).Dispose();
+                f.Close();
+            }
+            Shot("photo-analog", new Rectangle(c.X - 10, c.Y - 10, c.Size + 20, c.Size + 20)).Dispose();
+            g.Pick(false, 15); g.Apply(); Pump(300);
+            Shot("photo-digital", new Rectangle(c.X - 10, c.Y - 10, 380, 180)).Dispose();
+            File.Delete(file); Photo.Remove(); g.Pick(true, 0); g.Apply(); Pump(200);
+        }
 
         // アラーム
         DateTime now = DateTime.Now;

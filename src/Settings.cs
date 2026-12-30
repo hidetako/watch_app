@@ -106,15 +106,14 @@ public class SettingsForm : Form
     {
         Panel list = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         p.Controls.Add(list);
-        View v = new View { Now = DateTime.Today.AddHours(10).AddMinutes(8).AddSeconds(36), Main = "10:08", Sec = "36", Seconds = true };
-        v.Caption = v.Now.Month + "月" + v.Now.Day + "日";
+        View v = Sample();
         int y = 8;
         foreach (bool analog in new[] { true, false })
         {
-            UI.Label(list, analog ? "アナログ(15種類)" : "デジタル(15種類)", 10, y, 300);
+            UI.Label(list, analog ? "アナログ(15種類と写真)" : "デジタル(15種類と写真)", 10, y, 300);
             y += 28;
             int h = analog ? 130 : 92;
-            for (int i = 0; i < 15; i++)
+            for (int i = 0; i < 16; i++)
             {
                 bool a = analog;
                 int k = i;
@@ -128,10 +127,37 @@ public class SettingsForm : Form
                 b.FlatAppearance.BorderColor = Color.FromArgb(200, 206, 212);
                 b.FlatAppearance.CheckedBackColor = Color.FromArgb(120, 175, 240);
                 UI.At(list, b, 10 + i % 5 * 123, y + i / 5 * (h + 6), 118, h);
-                b.CheckedChanged += delegate { if (b.Checked) { g.Pick(a, k); g.Apply(); } };
+                b.CheckedChanged += delegate { if (!b.Checked) return; g.Pick(a, k); g.Apply(); if (f.IsPhoto && !Photo.Has) EditPhoto(); };
+                if (f.IsPhoto)
+                {
+                    photos.Add(b);
+                    UI.Button(list, "写真を選ぶ・調整...", 133, y + 3 * (h + 6) + (h - 32) / 2, 180, EditPhoto);
+                }
             }
-            y += 3 * (h + 6) + 8;
+            y += 4 * (h + 6) + 8;
         }
+    }
+
+    readonly List<RadioButton> photos = new List<RadioButton>(); // 「写真」の見本(アナログ、デジタルの順)
+
+    void EditPhoto()
+    {
+        g.EditPhoto(this);
+        View v = Sample();
+        for (int i = 0; i < photos.Count; i++)
+        {
+            Face f = Faces.Get(i == 0, 15);
+            Image old = photos[i].Image;
+            photos[i].Image = f.Render(v, UI.S(i == 0 ? 94 : 112) / f.Unit.Width);
+            old.Dispose();
+        }
+    }
+
+    static View Sample()
+    {
+        View v = new View { Now = DateTime.Today.AddHours(10).AddMinutes(8).AddSeconds(36), Main = "10:08", Sec = "36", Seconds = true };
+        v.Caption = v.Now.Month + "月" + v.Now.Day + "日";
+        return v;
     }
 
     CheckBox Check(Control p, string text, int x, int y, bool on, Action<bool> set)

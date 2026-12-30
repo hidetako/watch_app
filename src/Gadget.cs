@@ -79,7 +79,7 @@ public class Gadget : Form
 
     public Gadget(Config c)
     {
-        Cfg = c;
+        Cfg = Photo.Cfg = c;
         Text = App;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -526,7 +526,7 @@ public class Gadget : Form
         float w = FaceSize.Width, h = FaceSize.Height, x = Cfg.X - origin.X, top = Cfg.Y - origin.Y, u = U;
         faceArea = new RectangleF(x, top, w, h);
         // 動かない部分は描いたものを使い回す
-        string key = face.Name + Cfg.Analog + Cfg.Size + Mode + v.Now.Hour;
+        string key = face.Name + Cfg.Analog + Cfg.Size + Mode + v.Now.Hour + (face.IsPhoto ? "|" + Photo.Version : "");
         if (key != backKey)
         {
             if (back != null) back.Dispose();
@@ -620,6 +620,7 @@ public class Gadget : Form
     }
     public Rectangle Area(string text) { RectangleF r = hits.Last(x => x.Text == text).Area; return RectangleToScreen(Rectangle.Round(r)); }
     public Point Where(string text) { RectangleF r = hits.Last(x => x.Text == text).Area; return PointToScreen(new Point((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2))); }
+    public void Redraw() { dirty = true; }
     public void Hover(bool on) { hover = on; dirty = true; }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -727,13 +728,14 @@ public class Gadget : Form
         {
             bool analog = a;
             ToolStripMenuItem d = Item(a ? "アナログのデザイン" : "デジタルのデザイン", null, Cfg.Analog == a);
-            for (int i = 0; i < 15; i++)
+            for (int i = 0; i < 16; i++)
             {
                 int k = i;
-                d.DropDownItems.Add(Item((i + 1) + ". " + Faces.Get(a, i).Name, delegate { Pick(analog, k); }, Cfg.Analog == a && (a ? Cfg.AnalogFace : Cfg.DigitalFace) == i));
+                d.DropDownItems.Add(Item((i + 1) + ". " + Faces.Get(a, i).Name, delegate { Pick(analog, k); if (Face.IsPhoto && !Photo.Has) EditPhoto(this); }, Cfg.Analog == a && (a ? Cfg.AnalogFace : Cfg.DigitalFace) == i));
             }
             menu.Items.Add(d);
         }
+        if (Face.IsPhoto) menu.Items.Add(Item("写真を選ぶ・調整...", delegate { EditPhoto(this); }));
         ToolStripMenuItem z = Item("大きさ", null);
         foreach (KeyValuePair<string, int> s in new Dictionary<string, int> { { "小", 130 }, { "中", 220 }, { "大", 320 }, { "特大", 480 } }) { int k = (int)(s.Value * Dpi); z.DropDownItems.Add(Item(s.Key, delegate { Resize2(k); KeepOnScreen(); }, Cfg.Size == k)); }
         menu.Items.Add(z);
@@ -759,6 +761,11 @@ public class Gadget : Form
             Cfg.Analog = analog;
             if (analog) Cfg.AnalogFace = index; else Cfg.DigitalFace = index;
         });
+    }
+
+    public void EditPhoto(IWin32Window owner)
+    {
+        using (PhotoForm f = new PhotoForm(this) { TopMost = Cfg.TopMost }) f.ShowDialog(owner);
     }
 
     public void OpenManual()
